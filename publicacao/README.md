@@ -59,7 +59,7 @@ em DuckDB sobre Parquet sintético e confere colunas, tipos e unicidade da chave
 | | `chaves_alternativas` | só `identificador`: outras chaves aceitas no filtro (por exemplo `cd_cvm`) |
 | `[[entrada]]` | `nome`, `glob` | Parquet do lake que a SQL lê como `$nome`; `glob` relativo à raiz do lake e começando pela pasta da fonte |
 | `[[visao]]` | `nivel`, `consulta` | uma tabela gerada por visão: `c_<fonte>_<conjunto>_<nivel>` |
-| | `chave` | só `territorio`: `UF`→`sigla`, `MUN`→`ibge6`/`ibge7`, `REGIAO`→`ibge1` |
+| | `chave` | só `territorio`: `UF`→`sigla` (`dim.geo_uf.sigla`), `MUN`→`ibge6` (`dim.geo_municipio.codigo_ibge_6`) ou `ibge7` (`dim.geo_municipio.codigo_ibge`); outro nível (por exemplo `REGIAO`) é recusado, porque o leitor do portal não o liga ao mapa. O carregador aborta a carga se algum código da entidade não existir na dimensão (guarda territorial; `--force` não a dispensa) |
 | | `cabecalhos` | `[cabeçalho da chave, cabeçalho do nome]` da tabela da página |
 | | `descartes` | opcional: `.sql` que conta o que a visão deixou de fora (vai para o registro da carga) |
 | `[tempo]` | `tipo`, `frequencia` | `dia`/`daily`, `mes`/`monthly`, `trimestre`/`quarterly`, `ano`/`yearly` |

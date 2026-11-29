@@ -76,11 +76,12 @@ MARCADORES_NOTA = ("n", "valores")
 _RE_MARCADOR = re.compile(r"\{([^{}]*)\}")
 _RE_MES_DIA = re.compile(r"^(\d{2})-(\d{2})$")
 
-#: Níveis e chaves que o portal sabe ligar ao mapa (`dim.geo_*`).
+#: Níveis e chaves que o portal sabe ligar ao mapa (`dim.geo_*`): o leitor do portal só
+#: resolve estes (`UF`/`sigla` em `dim.geo_uf`, `MUN`/`ibge6`|`ibge7` em `dim.geo_municipio`).
+#: `REGIAO`/`ibge1` saiu (ADR de 29/11/2026): o leitor nunca o suportou e nenhum conjunto o usa.
 CHAVES_DO_NIVEL = {
     "UF": ("sigla",),
     "MUN": ("ibge6", "ibge7"),
-    "REGIAO": ("ibge1",),
 }
 
 #: Qualifiers que a gramática do QSID já usa; uma dimensão não pode ter esses nomes.
@@ -1238,7 +1239,7 @@ def _validar_visoes(
             if entidade.tipo == "territorio":
                 if nivel not in CHAVES_DO_NIVEL:
                     e.add(f"{c}.nivel",
-                          f"nível territorial {nivel!r} desconhecido; aceitos: {', '.join(CHAVES_DO_NIVEL)}")  # fmt: skip
+                          f"nível territorial {nivel!r} desconhecido; aceitos: {', '.join(CHAVES_DO_NIVEL)} (o portal só liga estes níveis às dimensões `dim.geo_*`)")  # fmt: skip
                 elif chave not in CHAVES_DO_NIVEL[nivel]:
                     e.add(f"{c}.chave",
                           f"o nível {nivel} exige chave dentre: {', '.join(CHAVES_DO_NIVEL[nivel])}")  # fmt: skip

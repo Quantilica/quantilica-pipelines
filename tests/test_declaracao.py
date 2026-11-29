@@ -236,6 +236,11 @@ QUEBRADAS: list[tuple[str, object, str]] = [
         "nível territorial 'BAIRRO'",
     ),
     (
+        "nível REGIAO não é mais aceito (o leitor do portal não o suporta)",
+        lambda d: d["visao"][0].update(nivel="REGIAO", chave="ibge1"),
+        "nível territorial 'REGIAO' desconhecido; aceitos: UF, MUN",
+    ),
+    (
         "chave do nível errada",
         _set("visao.0.chave", "ibge6"),
         "exige chave dentre: sigla",
