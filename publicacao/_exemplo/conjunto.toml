@@ -101,6 +101,10 @@ max_entidades_painel = 20
 max_linhas_painel = 50000
 max_linhas_tabela = 2000000
 
+# Histórico de revisões: assunto só do carregador (não vai no espelho nem para o portal).
+[revisoes]
+teto = 50000
+
 [guardas]
 queda_maxima_linhas = 0.2
 periodos_nao_somem = true

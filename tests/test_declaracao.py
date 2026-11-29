@@ -307,6 +307,31 @@ QUEBRADAS: list[tuple[str, object, str]] = [
         "esperava inteiro",
     ),
     (
+        "teto de revisões acima do máximo",
+        _set("revisoes", {"teto": 5_000_001}),
+        "fora do intervalo 0 a 5000000",
+    ),
+    (
+        "teto de revisões negativo",
+        _set("revisoes", {"teto": -1}),
+        "fora do intervalo 0 a 5000000",
+    ),
+    (
+        "teto de revisões não inteiro",
+        _set("revisoes", {"teto": 1.5}),
+        "esperava inteiro",
+    ),
+    (
+        "teto de revisões booleano",
+        _set("revisoes", {"teto": True}),
+        "esperava inteiro",
+    ),
+    (
+        "campo desconhecido em revisoes",
+        _set("revisoes", {"limite": 10}),
+        "campo desconhecido",
+    ),
+    (
         "guarda fora do intervalo",
         _set("guardas", {"queda_maxima_linhas": 1.5}),
         "fora do intervalo",
@@ -488,6 +513,18 @@ def test_queda_de_valores_padrao_e_fora_do_espelho():
     dados = minima()
     dados["guardas"] = {"queda_maxima_valores": 0.25}
     assert validar(dados).guardas.queda_maxima_valores == pytest.approx(0.25)
+
+
+def test_teto_de_revisoes_padrao_zero_e_fora_do_espelho():
+    d = validar(minima())
+    assert d.revisoes.teto == 200_000
+    assert "revisoes" not in d.espelho()  # contrato com o portal intacto
+    for teto in (0, 1, 5_000_000):
+        dados = minima()
+        dados["revisoes"] = {"teto": teto}
+        obj = validar(dados)
+        assert obj.revisoes.teto == teto
+        assert obj.espelho() == d.espelho()  # o teto não mexe no espelho
 
 
 @pytest.mark.parametrize(

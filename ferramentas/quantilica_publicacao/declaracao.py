@@ -104,6 +104,14 @@ LIMITES_TETO = {
     "max_linhas_tabela": 5_000_000,
 }
 
+#: Teto do histórico de revisões por visão (ADR de 29/11/2026, D5): padrão e máximo aceito em
+#: `[revisoes] teto`. É a quantidade de eventos (uma linha por medida que difere) que uma
+#: carga pode gravar em `publicacao.revisao`; acima dele o carregador grava só a quebra e
+#: reinicia o piso de cobertura. `0` desliga o histórico do conjunto (qualquer diferença vira
+#: quebra). O máximo acompanha o teto de linhas por tabela.
+TETO_REVISOES_PADRAO = 200_000
+TETO_REVISOES_MAXIMO = 5_000_000
+
 #: Tamanho máximo de um identificador de tabela do Postgres.
 MAX_NOME_TABELA = 63
 
@@ -274,6 +282,13 @@ class Limites:
 
 
 @dataclass(frozen=True, slots=True)
+class Revisoes:
+    #: eventos de revisão que uma carga pode gravar por visão (0 = nunca grava, só quebra).
+    #: Não vai no espelho: é assunto do carregador, o portal não o lê.
+    teto: int = TETO_REVISOES_PADRAO
+
+
+@dataclass(frozen=True, slots=True)
 class Guardas:
     queda_maxima_linhas: float = 0.10
     periodos_nao_somem: bool = True
@@ -328,6 +343,7 @@ class Declaracao:
     notas_condicionais: tuple[NotaCondicional, ...] = ()
     preliminar: Preliminar | None = None
     limites: Limites = field(default_factory=Limites)
+    revisoes: Revisoes = field(default_factory=Revisoes)
     guardas: Guardas = field(default_factory=Guardas)
     conferencias: tuple[Conferencia, ...] = ()
 
@@ -845,7 +861,7 @@ def _analisar_sql(e: _Erros, caminho: str, sql: str, entradas: set[str]) -> set[
 _RAIZ = (
     "schema_versao id titulo titulo_curto descricao estado catalogo preparo correcoes auditoria "
     "notas "
-    "fonte entidade tempo preliminar limites guardas entrada visao medida dimensao "
+    "fonte entidade tempo preliminar limites revisoes guardas entrada visao medida dimensao "
     "atributo nota_condicional conferencia"
 ).split()
 _RAIZ_OBRIGATORIOS = (
@@ -945,6 +961,7 @@ def validar(
             nota = _texto(e, t, "nota", "preliminar", maximo=600)
             preliminar = Preliminar(n or 1, nota)
     limites = _validar_limites(e, d.get("limites"))
+    revisoes = _validar_revisoes(e, d.get("revisoes"))
     guardas = _validar_guardas(e, d.get("guardas"), tempo, medidas)
     conferencias = _validar_conferencias(
         e, _lista_tabelas(e, d, "conferencia"), tempo, visoes, medidas, dimensoes
@@ -1049,6 +1066,7 @@ def validar(
         notas_condicionais=notas_condicionais,
         preliminar=preliminar,
         limites=limites,
+        revisoes=revisoes,
         guardas=guardas,
         conferencias=tuple(conferencias),
     )
@@ -1593,6 +1611,19 @@ def _validar_limites(e: _Erros, bruto: Any) -> Limites:
         )
         valores[nome] = padrao if v is None else v
     return Limites(**valores)
+
+
+def _validar_revisoes(e: _Erros, bruto: Any) -> Revisoes:
+    if bruto is None:
+        return Revisoes()
+    t = _tabela(e, bruto, "revisoes", ("teto",))
+    if t is None:
+        return Revisoes()
+    teto = _inteiro(
+        e, t, "teto", "revisoes",
+        minimo=0, maximo=TETO_REVISOES_MAXIMO, padrao=TETO_REVISOES_PADRAO,
+    )  # fmt: skip
+    return Revisoes(TETO_REVISOES_PADRAO if teto is None else teto)
 
 
 def _validar_guardas(

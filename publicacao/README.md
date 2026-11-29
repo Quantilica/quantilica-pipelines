@@ -72,6 +72,7 @@ em DuckDB sobre Parquet sintético e confere colunas, tipos e unicidade da chave
 | `[[nota_condicional]]` | `texto`, `quando`, `substantivo` | nota que só entra no frame se alguma linha do corte satisfaz `quando` (ver "Notas condicionais") |
 | `[preliminar]` | `ultimos_periodos`, `nota` | os últimos N períodos carregados ganham a frase "A competência 2026-07 é preliminar: " seguida da `nota`, que é a oração que a completa e termina com ponto ("ainda recebem movimentações fora do prazo e exclusões.") |
 | `[limites]` | `max_linhas_cs`, `max_entidades_painel`, `max_linhas_painel`, `max_linhas_tabela` | padrão 10.000 / 50 / 100.000 / 1.000.000; teto duro 10.000 / 50 / 100.000 / 5.000.000 |
+| `[revisoes]` | `teto` | opcional: máximo de eventos de revisão que uma carga grava por visão (inteiro de 0 a 5.000.000, padrão 200.000; ver "Histórico de revisões"); não vai no espelho |
 | `[guardas]` | ver abaixo | recusam a troca da tabela quando o cálculo parece errado |
 | `[[conferencia]]` | `nivel`, `medida`, `periodo`, `entidade`, `dimensoes`, `valor`, `tolerancia_relativa`, `referencia` | valor conhecido da fonte; sem `entidade`, é a soma das entidades da visão; `dimensoes = {<dimensão> = "<valor>"}` fixa o valor de uma dimensão em vez de somar todos; a primeira carga falha se não bater |
 
@@ -123,6 +124,34 @@ Todas valem para cada visão. Padrões entre parênteses.
 | `queda_maxima_entidades_por_periodo` | recusa se as entidades de um período já carregado caírem mais que isso |
 | `revisao_maxima_total`, `revisao_medidas` | recusa se o total de uma medida aditiva num período já carregado variar mais que isso (padrão das medidas: todas as aditivas) |
 | `queda_maxima_valores` | recusa se, num período já carregado, a quantidade de valores não nulos de uma medida cair mais que isso (padrão 0,10); uma medida que vira toda nula conta como revisão de 100% |
+
+### Histórico de revisões
+
+Cada troca de tabela compara a tabela publicada com a nova e registra o que mudou
+(`publicacao.revisao`), na mesma transação da troca. O portal responde "o que se sabia em T"
+(`vintage`) a partir desses eventos. Nada disso precisa ser declarado; o bloco `[revisoes]` só
+ajusta o teto.
+
+- **Evento** (uma linha por medida que difere): `I` a chave `(entidade, período, dimensões)` é
+  nova, `U` o valor mudou (inclui `NULL` para valor e o inverso), `D` a chave sumiu. Os atributos
+  (`a_*`) não têm histórico. Recarga idêntica grava zero eventos.
+- **Quebra** (`publicacao.revisao_quebra`): em vez de eventos, a carga grava uma quebra e reinicia
+  o piso de cobertura (`publicacao.carga.revisoes_desde`; o portal recusa `vintage` anterior ao
+  piso). Motivos: `primeira_carga` (a visão não existia), `estrutura` (mudou o conjunto de
+  medidas, o de dimensões ou o tipo de uma medida: lido do banco, não da declaração) e `teto`.
+- **Visão carregada antes deste recurso** (sem piso): a carga seguinte compara com a tabela
+  existente e grava os eventos, e o piso passa a ser o instante dela (quebra `primeira_carga`
+  marca o começo da cobertura). O que mudou antes disso nunca é declarado como coberto.
+- **`teto`**: se uma carga produzir mais eventos que o teto (padrão 200.000 por visão), nenhum
+  evento dela é gravado, a quebra `teto` guarda `{diferencas, teto}` e o piso é reiniciado. A
+  tabela é trocada do mesmo jeito. Com `teto = 0` o conjunto não guarda histórico: qualquer
+  diferença vira quebra (uma recarga idêntica não muda o piso). Mudar o teto não recarrega o
+  conjunto; vale na próxima carga.
+
+```toml
+[revisoes]
+teto = 50000
+```
 
 ## Consultas `.sql`
 
