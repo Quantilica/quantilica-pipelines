@@ -1,8 +1,9 @@
 -- DDL do registro dos conjuntos publicados (schema `publicacao`): conjunto, medida,
 -- entidade e carga. Referência versionada ao lado de `publicacao_ddl.py`, que cria as
--- tabelas de dados; a origem é a migração `p137_publicacao.py` do portal (sem os GRANT, que
--- dependem de variável de ambiente). Um teste do portal falha se este arquivo divergir da
--- migração. Idempotente. Não edite à mão: veja o teste do portal para regravar.
+-- tabelas de dados; a origem são as migrações `p137_publicacao.py` e `p147_tabelas_de_revisao.py`
+-- (tabelas de revisão, só a parte do schema `publicacao`) do portal, sem os GRANT, que dependem
+-- de variável de ambiente. Um teste do portal falha se este arquivo divergir das migrações.
+-- Idempotente. Não edite à mão: veja o teste do portal para regravar.
 
 DO $$
 BEGIN
@@ -80,3 +81,56 @@ CREATE TABLE IF NOT EXISTS publicacao.carga (
     detalhes jsonb NOT NULL DEFAULT '{}'::jsonb,
     PRIMARY KEY (conjunto_id, nivel)
 );
+
+CREATE TABLE IF NOT EXISTS publicacao.revisao (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    conjunto_id text NOT NULL
+        REFERENCES publicacao.conjunto (id) ON DELETE CASCADE,
+    nivel text NOT NULL,
+    entidade text NOT NULL,
+    periodo date NOT NULL,
+    dims jsonb NOT NULL DEFAULT '{}'::jsonb,
+    medida_id text NOT NULL,
+    tipo char(1) NOT NULL,
+    valor_anterior numeric,
+    valor_novo numeric,
+    registrado_em timestamptz NOT NULL DEFAULT now(),
+    carga_assinatura text,
+    CONSTRAINT ck_publicacao_revisao_tipo CHECK (tipo IN ('I', 'U', 'D')),
+    CONSTRAINT ck_publicacao_revisao_coerencia CHECK ((tipo <> 'I' OR valor_anterior IS NULL) AND (tipo <> 'D' OR valor_novo IS NULL))
+);
+
+CREATE INDEX IF NOT EXISTS ix_publicacao_revisao_chave
+    ON publicacao.revisao (conjunto_id, nivel, entidade, periodo, medida_id, registrado_em);
+
+CREATE INDEX IF NOT EXISTS ix_publicacao_revisao_registrado_brin
+    ON publicacao.revisao USING brin (registrado_em);
+
+CREATE TABLE IF NOT EXISTS publicacao.revisao_quebra (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    conjunto_id text NOT NULL
+        REFERENCES publicacao.conjunto (id) ON DELETE CASCADE,
+    nivel text NOT NULL,
+    registrado_em timestamptz NOT NULL DEFAULT now(),
+    motivo text NOT NULL,
+    detalhes jsonb NOT NULL DEFAULT '{}'::jsonb,
+    CONSTRAINT ck_publicacao_revisao_quebra_motivo
+        CHECK (motivo IN ('estrutura', 'teto', 'primeira_carga'))
+);
+
+CREATE INDEX IF NOT EXISTS ix_publicacao_revisao_quebra_conjunto_nivel
+    ON publicacao.revisao_quebra (conjunto_id, nivel, registrado_em);
+
+DO $$
+BEGIN
+    IF to_regclass('publicacao.carga') IS NOT NULL
+       AND NOT EXISTS (
+        SELECT 1 FROM pg_attribute a
+        JOIN pg_class c ON c.oid = a.attrelid
+        JOIN pg_namespace ns ON ns.oid = c.relnamespace
+        WHERE ns.nspname = 'publicacao' AND c.relname = 'carga'
+          AND a.attname = 'revisoes_desde' AND NOT a.attisdropped
+    ) THEN
+        ALTER TABLE publicacao.carga ADD COLUMN revisoes_desde timestamptz;
+    END IF;
+END $$;

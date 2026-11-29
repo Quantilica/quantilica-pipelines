@@ -3,8 +3,9 @@
 Sem banco: o DDL de cada visão das declarações do catálogo sai do espelho e bate com as
 colunas do contrato da consulta; o módulo só importa biblioteca padrão e SQLAlchemy (é
 carregado pelo caminho do arquivo, fora de qualquer pacote); e `publicacao_registro.sql`
-(o DDL do registro, conferido contra a migração do portal pelo teste de paridade dele)
-declara as quatro tabelas. O portal guarda uma cópia idêntica do módulo.
+(o DDL do registro, conferido contra as migrações p137 e p147 do portal pelo teste de
+paridade dele) declara as quatro tabelas do registro e as das revisões (vintages). O
+portal guarda uma cópia idêntica do módulo.
 """
 
 from __future__ import annotations
@@ -63,3 +64,13 @@ def test_registro_de_referencia_declara_as_quatro_tabelas():
     sql = (FERRAMENTAS / "publicacao_registro.sql").read_text(encoding="utf-8")
     for tabela in ("conjunto", "medida", "entidade", "carga"):
         assert f"CREATE TABLE IF NOT EXISTS publicacao.{tabela} " in sql
+
+
+def test_registro_de_referencia_declara_as_tabelas_de_revisao():
+    """p147 (vintages): `revisao`, `revisao_quebra` e o piso `carga.revisoes_desde`."""
+    sql = (FERRAMENTAS / "publicacao_registro.sql").read_text(encoding="utf-8")
+    for tabela in ("revisao", "revisao_quebra"):
+        assert f"CREATE TABLE IF NOT EXISTS publicacao.{tabela} " in sql
+    assert "revisoes_desde" in sql
+    # a forma das tabelas de dados (c_*) não é do registro: nenhuma delas aparece
+    assert "publicacao.c_" not in sql
