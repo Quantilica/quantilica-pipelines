@@ -34,7 +34,8 @@
       "cabecalhos": [
         "UF",
         "Nome"
-      ]
+      ],
+      "agregar_em": []
     },
     {
       "nivel": "MUN",
@@ -43,6 +44,12 @@
       "cabecalhos": [
         "Código IBGE",
         "Município"
+      ],
+      "agregar_em": [
+        "MICRO",
+        "MESO",
+        "RGI",
+        "RGINT"
       ]
     }
   ],
@@ -61,7 +68,8 @@
       "unidade": "sinistros",
       "tipo": "bigint",
       "aditiva": true,
-      "nota": "Exemplo de nota própria de uma medida."
+      "nota": "Exemplo de nota própria de uma medida.",
+      "agregacao": "soma"
     },
     {
       "id": "vitimas_por_sinistro",
@@ -70,7 +78,8 @@
       "unidade": "vítimas",
       "tipo": "double",
       "aditiva": false,
-      "nota": null
+      "nota": null,
+      "agregacao": null
     }
   ],
   "dimensoes": [

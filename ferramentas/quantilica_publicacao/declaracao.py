@@ -84,6 +84,17 @@ CHAVES_DO_NIVEL = {
     "MUN": ("ibge6", "ibge7"),
 }
 
+#: Níveis territoriais SUPERIORES ao município que o portal serve agregando a visão `MUN` na
+#: leitura, com os pais do PERÍODO da linha (`dim.geo_municipio_vigencia`, p155): `MICRO`
+#: (microrregião, N9, só 2000-2022), `MESO` (mesorregião, N8, só 2000-2022), `RGI` (região
+#: geográfica imediata, N25, 2017+) e `RGINT` (intermediária, N24, 2017+). Não são visões (não
+#: têm tabela nem consulta): a visão `MUN` os declara em `agregar_em`.
+NIVEIS_AGREGADOS = ("MICRO", "MESO", "RGI", "RGINT")
+
+#: Como uma medida se agrega do município para um nível superior. Só `soma`: média, taxa e
+#: razão não se agregam sem peso (ou numerador e denominador), e o validador não inventa peso.
+AGREGACOES = ("soma",)
+
 #: Qualifiers que a gramática do QSID já usa; uma dimensão não pode ter esses nomes.
 QUALIFIERS_RESERVADOS = frozenset(
     {"tempo", "periodo", "entidade", "snapshot", "geo", "limit", "format"}
@@ -187,6 +198,8 @@ class Visao:
     cabecalhos: tuple[str, str]
     chave: str = ""
     descartes: str = ""
+    #: Níveis superiores servidos agregando esta visão (só `MUN` de entidade territorial).
+    agregar_em: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -207,6 +220,9 @@ class Medida:
     aditiva: bool = False
     descricao: str = ""
     nota: str = ""
+    #: `soma` = o portal pode somar os municípios da medida num nível superior (`agregar_em`
+    #: da visão `MUN`); vazio = a medida só existe nos níveis das visões.
+    agregacao: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -408,6 +424,9 @@ class Declaracao:
                     "tabela": self.tabela(v),
                     "chave": v.chave or None,
                     "cabecalhos": list(v.cabecalhos),
+                    # sempre presente (lista vazia sem níveis agregados): a forma do espelho
+                    # não depende de a declaração usar o campo
+                    "agregar_em": list(v.agregar_em),
                 }
                 for v in self.visoes
             ],
@@ -427,6 +446,7 @@ class Declaracao:
                     "tipo": m.tipo,
                     "aditiva": m.aditiva,
                     "nota": m.nota or None,
+                    "agregacao": m.agregacao or None,
                 }
                 for m in self.medidas
             ],
@@ -943,6 +963,7 @@ def validar(
     visoes = _validar_visoes(e, _lista_tabelas(e, d, "visao", obrigatoria=True),
                              entidade, conj_id)  # fmt: skip
     medidas = _validar_medidas(e, _lista_tabelas(e, d, "medida", obrigatoria=True))
+    _validar_agregacao(e, visoes, medidas)
     dimensoes = _validar_dimensoes(
         e, _lista_tabelas(e, d, "dimensao"), entidade.qualifier if entidade else ""
     )
@@ -1234,7 +1255,7 @@ def _validar_visoes(
     vistos: set[str] = set()
     for i, b in enumerate(blocos):
         c = f"visao[{i}]"
-        t = _tabela(e, b, c, ("nivel", "chave", "consulta", "descartes", "cabecalhos"),
+        t = _tabela(e, b, c, ("nivel", "chave", "consulta", "descartes", "cabecalhos", "agregar_em"),
                     ("nivel", "consulta", "cabecalhos"))  # fmt: skip
         if t is None:
             continue
@@ -1250,6 +1271,15 @@ def _validar_visoes(
                 f"{c}.cabecalhos",
                 "esperava dois textos: [cabeçalho da chave, cabeçalho do nome]",
             )
+        agregar_em = _lista_texto(e, t, "agregar_em", c, regex=RE_NIVEL, maximo_itens=len(NIVEIS_AGREGADOS))
+        if agregar_em:
+            desconhecidos = [n for n in agregar_em if n not in NIVEIS_AGREGADOS]
+            if desconhecidos:
+                e.add(f"{c}.agregar_em",
+                      f"nível(is) {', '.join(desconhecidos)} desconhecido(s); aceitos: {', '.join(NIVEIS_AGREGADOS)}")  # fmt: skip
+            if entidade is not None and (entidade.tipo != "territorio" or nivel != "MUN"):
+                e.add(f"{c}.agregar_em",
+                      "só a visão MUN de uma entidade territorial agrega em níveis superiores")  # fmt: skip
         if nivel in vistos:
             e.add(f"{c}.nivel", f"nível {nivel!r} repetido")
         vistos.add(nivel)
@@ -1264,8 +1294,20 @@ def _validar_visoes(
             elif chave:
                 e.add(f"{c}.chave", "só entidade territorial declara chave por nível")
         cabecalhos = (cab[0], cab[1]) if len(cab) == 2 else ("", "")
-        saida.append(Visao(nivel, consulta, cabecalhos, chave, descartes))
+        saida.append(Visao(nivel, consulta, cabecalhos, chave, descartes, agregar_em))
     return saida
+
+
+def _validar_agregacao(e: _Erros, visoes: list[Visao], medidas: list[Medida]) -> None:
+    """`agregar_em` (visão MUN) e `agregacao` (medida) andam juntos: um sem o outro não serve nada."""
+    agregaveis = [m.id for m in medidas if m.agregacao]
+    for i, v in enumerate(visoes):
+        if v.agregar_em and not agregaveis:
+            e.add(f"visao[{i}].agregar_em",
+                  "nenhuma medida declara agregacao = \"soma\"; sem medida agregável não há o que servir nos níveis superiores")  # fmt: skip
+    if agregaveis and not any(v.agregar_em for v in visoes):
+        e.add("medida",
+              f"a(s) medida(s) {', '.join(agregaveis)} declara(m) agregacao, mas nenhuma visão MUN declara agregar_em")  # fmt: skip
 
 
 def _validar_medidas(e: _Erros, blocos: list[Any]) -> list[Medida]:
@@ -1273,7 +1315,7 @@ def _validar_medidas(e: _Erros, blocos: list[Any]) -> list[Medida]:
     vistos: set[str] = set()
     for i, b in enumerate(blocos):
         c = f"medida[{i}]"
-        t = _tabela(e, b, c, ("id", "rotulo", "descricao", "unidade", "tipo", "aditiva", "nota"),
+        t = _tabela(e, b, c, ("id", "rotulo", "descricao", "unidade", "tipo", "aditiva", "nota", "agregacao"),
                     ("id", "rotulo", "unidade", "tipo"))  # fmt: skip
         if t is None:
             continue
@@ -1281,13 +1323,19 @@ def _validar_medidas(e: _Erros, blocos: list[Any]) -> list[Medida]:
         if mid in vistos:
             e.add(f"{c}.id", f"medida {mid!r} repetida")
         vistos.add(mid)
+        aditiva = _booleano(e, t, "aditiva", c)
+        agregacao = _texto(e, t, "agregacao", c, obrigatorio=False, dentre=AGREGACOES)
+        if agregacao and not aditiva:
+            e.add(f"{c}.agregacao",
+                  "só uma medida aditiva (aditiva = true) se agrega; taxa, média e razão não se somam entre municípios")  # fmt: skip
         saida.append(
             Medida(
                 id=mid,
                 rotulo=_texto(e, t, "rotulo", c, maximo=160),
                 unidade=_texto(e, t, "unidade", c, maximo=40),
                 tipo=_texto(e, t, "tipo", c, dentre=TIPOS_MEDIDA),
-                aditiva=_booleano(e, t, "aditiva", c),
+                aditiva=aditiva,
+                agregacao=agregacao,
                 descricao=_texto(e, t, "descricao", c, obrigatorio=False, maximo=600),
                 nota=_texto(e, t, "nota", c, obrigatorio=False, maximo=600),
             )

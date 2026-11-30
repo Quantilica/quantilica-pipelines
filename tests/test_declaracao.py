@@ -1180,3 +1180,99 @@ def test_carregar_le_csv_e_sql_da_pasta(tmp_path):
         '[[medida]]\nid = "total"\nrotulo = "T"\nunidade = "u"\ntipo = "bigint"\n'
     )
     assert decl.carregar(tmp_path).correcoes == "correcoes.csv"
+
+
+# --- agregação para os níveis superiores ao município (R4-C) --------------------------
+
+
+def _com_mun(d: dict, **visao) -> dict:
+    d["visao"].append(
+        {
+            "nivel": "MUN",
+            "chave": "ibge7",
+            "consulta": "mun.sql",
+            "cabecalhos": ["Código IBGE", "Município"],
+            **visao,
+        }
+    )
+    return d
+
+
+SQLS_MUN = {**SQLS, "mun.sql": SQL_UF}
+
+
+def _agregavel(**visao) -> dict:
+    d = _com_mun(minima(), agregar_em=["MICRO", "RGI"], **visao)
+    d["medida"][0]["agregacao"] = "soma"
+    return d
+
+
+def test_agregacao_valida_vai_para_o_espelho():
+    obj = validar(_agregavel(), SQLS_MUN)
+    espelho = obj.espelho()
+    mun = next(v for v in espelho["visoes"] if v["nivel"] == "MUN")
+    assert mun["agregar_em"] == ["MICRO", "RGI"]
+    assert next(v for v in espelho["visoes"] if v["nivel"] == "UF")["agregar_em"] == []
+    assert espelho["medidas"][0]["agregacao"] == "soma"
+
+
+def test_sem_agregacao_o_espelho_traz_os_campos_vazios():
+    espelho = validar(_com_mun(minima()), SQLS_MUN).espelho()
+    assert all(v["agregar_em"] == [] for v in espelho["visoes"])
+    assert espelho["medidas"][0]["agregacao"] is None
+
+
+def _recusa(d: dict, esperado: str) -> None:
+    with pytest.raises(decl.DeclaracaoInvalida) as exc:
+        validar(d, SQLS_MUN)
+    assert esperado in str(exc.value), str(exc.value)
+
+
+def test_agregacao_de_medida_nao_aditiva_e_recusada():
+    d = _agregavel()
+    d["medida"][0]["aditiva"] = False
+    _recusa(d, "só uma medida aditiva (aditiva = true) se agrega")
+
+
+def test_agregacao_desconhecida_e_recusada():
+    d = _agregavel()
+    d["medida"][0]["agregacao"] = "media"
+    _recusa(d, "valor 'media' inválido")
+
+
+def test_agregar_em_nivel_desconhecido_e_recusado():
+    d = _agregavel()
+    d["visao"][1]["agregar_em"] = ["MICRO", "REGIAO"]
+    _recusa(d, "nível(is) REGIAO desconhecido(s); aceitos: MICRO, MESO, RGI, RGINT")
+
+
+def test_agregar_em_so_na_visao_mun():
+    d = _agregavel()
+    d["visao"][0]["agregar_em"] = ["MICRO"]
+    _recusa(d, "só a visão MUN de uma entidade territorial agrega")
+
+
+def test_agregar_em_exige_entidade_territorial():
+    d = _agregavel()
+    d["entidade"] = {"tipo": "identificador", "rotulo": "Estação", "qualifier": "estacao"}
+    d["visao"][0].pop("chave")
+    d["visao"][1].pop("chave")
+    _recusa(d, "só a visão MUN de uma entidade territorial agrega")
+
+
+def test_agregar_em_sem_medida_agregavel_e_recusado():
+    d = _agregavel()
+    del d["medida"][0]["agregacao"]
+    _recusa(d, "nenhuma medida declara agregacao")
+
+
+def test_medida_agregavel_sem_agregar_em_e_recusada():
+    d = _com_mun(minima())
+    d["medida"][0]["agregacao"] = "soma"
+    _recusa(d, "nenhuma visão MUN declara agregar_em")
+
+
+def test_agregar_em_repetido_e_recusado():
+    d = _agregavel()
+    d["visao"][1]["agregar_em"] = ["MICRO", "MICRO"]
+    _recusa(d, "valores repetidos")
