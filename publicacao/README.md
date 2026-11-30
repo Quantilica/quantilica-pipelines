@@ -61,12 +61,14 @@ em DuckDB sobre Parquet sintético e confere colunas, tipos e unicidade da chave
 | `[[visao]]` | `nivel`, `consulta` | uma tabela gerada por visão: `c_<fonte>_<conjunto>_<nivel>` |
 | | `chave` | só `territorio`: `UF`→`sigla` (`dim.geo_uf.sigla`), `MUN`→`ibge6` (`dim.geo_municipio.codigo_ibge_6`) ou `ibge7` (`dim.geo_municipio.codigo_ibge`); outro nível (por exemplo `REGIAO`) é recusado, porque o leitor do portal não o liga ao mapa. O carregador aborta a carga se algum código da entidade não existir na dimensão (guarda territorial; `--force` não a dispensa). Em `MUN`, um código fora da malha vigente ainda passa se `dim.geo_municipio_vigencia` tem vigência que cobre o ANO do período da linha (município extinto em série histórica); fora do período, aborta |
 | | `cabecalhos` | `[cabeçalho da chave, cabeçalho do nome]` da tabela da página |
+| | `agregar_em` | opcional, só da visão `MUN` de entidade territorial: níveis superiores que o portal serve **somando os municípios na leitura**, com os pais do período da linha (`MICRO`, `MESO`, `RGI`, `RGINT`; ver "Níveis superiores ao município") |
 | | `descartes` | opcional: `.sql` que conta o que a visão deixou de fora (vai para o registro da carga) |
 | `[tempo]` | `tipo`, `frequencia` | `dia`/`daily`, `mes`/`monthly`, `trimestre`/`quarterly`, `ano`/`yearly` |
 | | `alinhamento_painel` | `inicio` ou `fim`: data do período no painel |
 | | `padrao`, `fracao` | `ultimo`, ou `ultimo_com_cobertura` com `fracao` (o período mais recente com ao menos essa fração das entidades do anterior) |
 | `[[medida]]` | `id`, `rotulo`, `unidade`, `tipo` | `tipo` = `bigint`, `double` ou `numeric`; coluna `m_<id>` |
 | | `aditiva` | somar entre entidades é válido; `descricao` e `nota` opcionais |
+| | `agregacao` | opcional: `soma` habilita a medida nos níveis de `agregar_em` (exige `aditiva = true`); sem ela a medida só existe nos níveis das visões |
 | `[[dimensao]]` | `id`, `rotulo`, `valores`, `padrao` | vira coluna `d_<id>` e qualifier (`?tipo_registro=fatal`); sem `valores` a dimensão é aberta |
 | `[[atributo]]` | `id`, `rotulo`, `tipo` | coluna da observação fora da chave (`text`, `date`, `boolean`, `integer`); coluna `a_<id>` |
 | `[[nota_condicional]]` | `texto`, `quando`, `substantivo` | nota que só entra no frame se alguma linha do corte satisfaz `quando` (ver "Notas condicionais") |
@@ -77,6 +79,39 @@ em DuckDB sobre Parquet sintético e confere colunas, tipos e unicidade da chave
 | `[[conferencia]]` | `nivel`, `medida`, `periodo`, `entidade`, `dimensoes`, `valor`, `tolerancia_relativa`, `referencia` | valor conhecido da fonte; sem `entidade`, é a soma das entidades da visão; `dimensoes = {<dimensão> = "<valor>"}` fixa o valor de uma dimensão em vez de somar todos; a primeira carga falha se não bater |
 
 Períodos são textos por `tempo.tipo`: `AAAA-MM-DD`, `AAAA-MM`, `AAAA-T1` e `AAAA`.
+
+### Níveis superiores ao município
+
+Um conjunto municipal pode ser servido também em microrregião (`MICRO`), mesorregião (`MESO`),
+região geográfica imediata (`RGI`) e região geográfica intermediária (`RGINT`) sem nova consulta
+nem nova tabela: o portal soma, na leitura, as linhas da visão `MUN` pelo pai que cada município
+tinha **no ano do período da linha** (`dim.geo_municipio_vigencia`: micro e meso só de 2000 a 2022,
+imediata e intermediária de 2017 em diante; fora disso o pai é nulo).
+
+```toml
+[[visao]]
+nivel = "MUN"
+chave = "ibge7"
+consulta = "caged_mun.sql"
+cabecalhos = ["Código IBGE", "Município"]
+agregar_em = ["MICRO", "MESO", "RGI", "RGINT"]
+
+[[medida]]
+id = "saldo"
+tipo = "bigint"
+aditiva = true
+agregacao = "soma"      # sem esta linha a medida não é servida nos níveis superiores
+```
+
+- Só `soma`. Média, taxa e razão **não** se agregam sem peso: a medida fica sem `agregacao` e o
+  portal recusa o pedido dela num nível superior (400, com a lista das agregáveis). Declarar
+  numerador e denominador para a razão é uma extensão futura, não está aqui.
+- `agregacao` exige `aditiva = true`; `agregar_em` exige ao menos uma medida com `agregacao`, e
+  vice-versa. `agregar_em` só vale na visão `MUN`.
+- A linha cujo município não tem pai no período (micro depois de 2022, imediata antes de 2017,
+  município criado depois do período) fica **fora** da soma e é contada em `meta.aggregation`.
+- Nada disso muda a carga: as guardas, as conferências e o histórico de revisões seguem sobre as
+  visões declaradas.
 
 ### Notas condicionais
 

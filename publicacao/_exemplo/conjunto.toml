@@ -46,6 +46,8 @@ chave = "ibge7"
 consulta = "exemplo_mun.sql"
 descartes = "exemplo_mun_descartes.sql"
 cabecalhos = ["Código IBGE", "Município"]
+# níveis superiores servidos somando esta visão com os pais do período (dim.geo_municipio_vigencia)
+agregar_em = ["MICRO", "MESO", "RGI", "RGINT"]
 
 [tempo]
 tipo = "mes"
@@ -61,6 +63,7 @@ descricao = "Contagem de sinistros no mês."
 unidade = "sinistros"
 tipo = "bigint"
 aditiva = true
+agregacao = "soma"
 nota = "Exemplo de nota própria de uma medida."
 
 [[medida]]
