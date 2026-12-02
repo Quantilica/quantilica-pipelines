@@ -198,8 +198,8 @@ engine = "duckdb"
 description = "Marts analíticos do portal (Macro, Comex, Emprego, Empresas e Aviação) calculados com DuckDB sobre o lake"
 
 # Contrato de colunas dos marts: docs/marts.md e docs/marts_contract.toml.
-# Marts cross M1..M5 (plano 2026-10-30-expansao-datasets-fetchers-existentes, secao 5).
-# Regra 5.4.3: pipeline cuja view de origem nao existe fica COMENTADO ate a dependencia
+# Marts cross M1..M5.
+# Regra: pipeline cuja view de origem nao existe fica COMENTADO ate a dependencia
 # upstream ser entregue. O SQL e o prelude de cada diretorio sao mantidos, e o
 # transform.toml vira `transform.toml.disabled` (o validador exige que todo diretorio com
 # transform.toml esteja coberto pelo manifest). Para reativar: renomear de volta para
