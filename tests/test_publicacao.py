@@ -10,8 +10,8 @@ Para cada `publicacao/<fonte>/<conjunto>/conjunto.toml` (e para o exemplo `_exem
 * a aritmética de cada regra de negócio (CAGED: dentro do prazo + fora do prazo - exclusões;
   DFP: consolidada, escala MIL, versão mais nova) sai nos números esperados;
 * o espelho (`Declaracao.espelho()`, o JSON de `publicacao.conjunto.declaracao`) do exemplo é
-  igual ao `publicacao/_exemplo.json` (o portal confere que a fixture
-  dele é igual a este arquivo: `tests/test_publicacao_pipelines.py` do portal);
+  igual ao `publicacao/_exemplo.json` (o repositório do portal confere, em teste próprio,
+  que a fixture dele é igual a este arquivo);
 * nenhum arquivo do catálogo nem das ferramentas cita termos de operação interna (o repositório é público).
 """
 
@@ -57,7 +57,7 @@ def _achar_registro() -> Path | None:
     """Registro de fetchers para conferir `fonte` e `redistribuicao` das declarações reais.
 
     `QUANTILICA_REGISTRO` aponta para um `registry.json` (na CI, o do índice público,
-    baixado pelo workflow); sem ele, o `infra/registry.json` do repositório vizinho, se houver.
+    baixado pelo workflow); sem ele, o `registry.json` de um checkout vizinho de desenvolvimento, se houver.
     """
     candidatos = []
     if os.environ.get("QUANTILICA_REGISTRO"):
@@ -69,7 +69,9 @@ def _achar_registro() -> Path | None:
 REGISTRO = _achar_registro()
 if REGISTRO is None and os.environ.get("CI"):
     # Na CI, sem registro as declarações reais seriam validadas pela metade: falha.
-    raise RuntimeError("CI: defina QUANTILICA_REGISTRO (registry.json do índice público)")
+    raise RuntimeError(
+        "CI: defina QUANTILICA_REGISTRO (registry.json do índice público)"
+    )
 FONTES = dec.ler_registro(REGISTRO) if REGISTRO else None
 
 REAIS = dec.declaracoes_do_catalogo(PUBLICACAO)
@@ -499,12 +501,44 @@ def test_exemplo_exercita_a_nota_condicional_com_e_sem_marcador():
 
 # --- repositório público -------------------------------------------------------------
 
-_TERMOS_INTERNOS = re.compile(
-    r"(?i)\b(fedora|vps|pendulograph|drive|rclone|cron|crontab|systemd|cloudflare)\b"
-)
+
+def _termos_internos() -> re.Pattern[str] | None:
+    """Padrões proibidos, lidos de `HYGIENE_TERMS` (o segredo da organização).
+
+    A lista dos termos de operação interna não pode morar num repositório público: na CI
+    ela chega pelo segredo `HYGIENE_TERMS` (o mesmo do workflow `public-hygiene.yml`), um
+    padrão por linha; linhas vazias, comentários (`#...`) e o separador `#--arquivos--`
+    não contam. Sem a variável (execução local, PR de fork) devolve `None`.
+    """
+    bruto = os.environ.get("HYGIENE_TERMS", "")
+    padroes = [
+        linha.strip()
+        for linha in bruto.splitlines()
+        if linha.strip() and not linha.strip().startswith("#")
+    ]
+    if not padroes:
+        return None
+    return re.compile("|".join(f"(?:{p})" for p in padroes), re.IGNORECASE)
+
+
+def test_termos_internos_le_a_lista_do_ambiente(monkeypatch):
+    monkeypatch.delenv("HYGIENE_TERMS", raising=False)
+    assert _termos_internos() is None
+    monkeypatch.setenv(
+        "HYGIENE_TERMS", "alfa\\b\n\n#--arquivos--\nbeta\n# comentário\n"
+    )
+    termos = _termos_internos()
+    assert termos is not None
+    assert termos.search("o Alfa saiu") and termos.search("BETA")
+    assert termos.search("gama") is None and termos.search("alfabeto") is None
 
 
 def test_catalogo_nao_cita_termos_de_operacao_interna():
+    termos = _termos_internos()
+    if termos is None:
+        pytest.skip(
+            "HYGIENE_TERMS indisponível: a lista de termos vem do segredo da CI"
+        )
     arquivos = [
         a
         for pasta, sufixos in (
@@ -516,5 +550,7 @@ def test_catalogo_nao_cita_termos_de_operacao_interna():
     ]
     assert arquivos
     for arq in arquivos:
-        achado = _TERMOS_INTERNOS.search(arq.read_text(encoding="utf-8"))
-        assert achado is None, f"{arq.relative_to(ROOT)}: termo interno {achado.group(0)!r}"
+        achado = termos.search(arq.read_text(encoding="utf-8"))
+        assert achado is None, (
+            f"{arq.relative_to(ROOT)}: termo interno {achado.group(0)!r}"
+        )

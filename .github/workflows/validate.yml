@@ -91,6 +91,9 @@ jobs:
         env:
           QUANTILICA_TEST_DATABASE_URL: postgresql://postgres:testpassword@localhost:5432/dados
           QUANTILICA_REGISTRO: ${{ runner.temp }}/registry.json
+          # Lista de termos internos (segredo da organização): sem ela (PR de fork) o
+          # teste de higiene pula e o `public-hygiene.yml` avisa do mesmo modo.
+          HYGIENE_TERMS: ${{ secrets.HYGIENE_TERMS }}
         run: |
           set -o pipefail
           uv run --python 3.12 \
@@ -104,7 +107,8 @@ jobs:
       # Teste de publicação que pula é teste que não rodou: reprova (a CI tem tudo).
       - name: Nenhum teste de publicação pulou
         run: |
-          if grep -E '^SKIPPED .*tests/test_(publicacao|declaracao)' "$RUNNER_TEMP/pytest.log"; then
+          if grep -E '^SKIPPED .*tests/test_(publicacao|declaracao)' "$RUNNER_TEMP/pytest.log" \
+            | grep -v 'HYGIENE_TERMS indisponível' | grep .; then
             echo "::error::teste de publicação pulado (motivo acima)"
             exit 1
           fi
@@ -141,6 +145,7 @@ jobs:
       - name: Validar cada conjunto.toml e rodar as consultas
         env:
           QUANTILICA_REGISTRO: ${{ runner.temp }}/registry.json
+          HYGIENE_TERMS: ${{ secrets.HYGIENE_TERMS }}
         run: |
           set -o pipefail
           python3 ferramentas/quantilica_publicacao/declaracao.py \
@@ -154,7 +159,8 @@ jobs:
             pytest -q -rs -p no:cacheprovider \
               tests/test_publicacao.py tests/test_declaracao.py tests/test_publicacao_ddl.py \
               2>&1 | tee "$RUNNER_TEMP/pytest.log"
-          if grep -E '^SKIPPED' "$RUNNER_TEMP/pytest.log"; then
+          if grep -E '^SKIPPED' "$RUNNER_TEMP/pytest.log" \
+            | grep -v 'HYGIENE_TERMS indisponível' | grep .; then
             echo "::error::teste de publicação pulado (motivo acima)"
             exit 1
           fi
