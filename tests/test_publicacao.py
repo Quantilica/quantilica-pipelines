@@ -22,6 +22,7 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import sys
 from pathlib import Path
 
@@ -109,6 +110,34 @@ def test_declaracao_valida(caminho):
     # a pasta é a identidade: publicacao/<fonte>/<conjunto>
     esperado = "exemplo/sinistros" if caminho == EXEMPLO else _ids([caminho])[0]
     assert d.id == esperado
+
+
+@pytest.mark.parametrize("valor", [float("nan"), float("inf"), float("-inf")])
+def test_numero_recusa_nan_e_infinito_mesmo_sem_limites(valor):
+    """O TOML aceita ``nan`` e ``inf``; as comparações de intervalo não os pegam."""
+    e = dec._Erros()
+    assert dec._numero(e, {"x": valor}, "x", "c", padrao=1.0) == 1.0
+    assert len(e.itens) == 1 and "finito" in e.itens[0] and e.itens[0].startswith("c.x")
+    e = dec._Erros()
+    assert dec._numero(e, {"x": valor}, "x", "c", minimo=0, maximo=1, padrao=0.5) == 0.5
+    assert len(e.itens) == 1
+    e = dec._Erros()
+    assert dec._numero(e, {"x": 0.25}, "x", "c", minimo=0, maximo=1) == 0.25
+    assert e.itens == []
+
+
+def test_declaracao_com_nan_no_toml_e_recusada(tmp_path):
+    destino = tmp_path / "exemplo"
+    shutil.copytree(EXEMPLO.parent, destino)
+    arq = destino / "conjunto.toml"
+    texto = arq.read_text(encoding="utf-8")
+    assert "queda_maxima_linhas = 0.2" in texto
+    arq.write_text(
+        texto.replace("queda_maxima_linhas = 0.2", "queda_maxima_linhas = nan"),
+        encoding="utf-8",
+    )
+    with pytest.raises(dec.DeclaracaoInvalida, match="queda_maxima_linhas.*finito"):
+        dec.carregar(arq)
 
 
 def test_ids_e_tabelas_unicos():
