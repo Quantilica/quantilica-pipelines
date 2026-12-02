@@ -7,6 +7,9 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Unreleased]
 
+### Alterado
+- `publicacao/pdet/caged`: `estado = "publicado"` (era `rascunho`). O portal passa a servir o Novo CAGED por UF, município e pelos níveis agregados.
+
 ### Adicionado
 - `publicacao/pdet/caged`: a visão `MUN` declara `agregar_em = ["MICRO", "MESO", "RGI", "RGINT"]` e as três medidas (`saldo`, `admissoes`, `desligamentos`) declaram `agregacao = "soma"`: o portal passa a servir o Novo CAGED também em microrregião, mesorregião, região imediata e intermediária, somando os municípios na leitura. Sem mudança de consulta nem de carga; a mudança só chega ao portal quando o conjunto é republicado.
 - `publicacao/`: `agregacao = "razao"` na medida, com `numerador`, `denominador` (ids de medidas `soma` do conjunto) e `escala` opcional (padrão 1; 100 = por cento; 100000 = por 100 mil). O portal soma os termos no nível superior e divide as somas (média ponderada correta; denominador zero, sem valor), em vez de recusar taxas. O validador exige os dois termos distintos e `soma`, recusa razão aditiva, razão como termo de razão e `numerador`/`denominador`/`escala` fora da razão; o espelho ganha os três campos (nulos fora da razão). `publicacao/_exemplo` exercita a razão (`vitimas_por_100_sinistros`); documentado em `publicacao/README.md`.
