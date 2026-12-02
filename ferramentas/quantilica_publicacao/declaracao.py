@@ -91,9 +91,12 @@ CHAVES_DO_NIVEL = {
 #: têm tabela nem consulta): a visão `MUN` os declara em `agregar_em`.
 NIVEIS_AGREGADOS = ("MICRO", "MESO", "RGI", "RGINT")
 
-#: Como uma medida se agrega do município para um nível superior. Só `soma`: média, taxa e
-#: razão não se agregam sem peso (ou numerador e denominador), e o validador não inventa peso.
-AGREGACOES = ("soma",)
+#: Como uma medida se agrega do município para um nível superior. `soma`: a medida aditiva é
+#: somada. `razao`: taxa ou razão que declara o numerador e o denominador (outras medidas
+#: `soma` do mesmo conjunto): o portal soma cada um no nível superior e divide as somas (a
+#: média ponderada correta), vezes `escala`. Média sem esses dois termos não se agrega: o
+#: validador não inventa peso.
+AGREGACOES = ("soma", "razao")
 
 #: Qualifiers que a gramática do QSID já usa; uma dimensão não pode ter esses nomes.
 QUALIFIERS_RESERVADOS = frozenset(
@@ -223,6 +226,13 @@ class Medida:
     #: `soma` = o portal pode somar os municípios da medida num nível superior (`agregar_em`
     #: da visão `MUN`); vazio = a medida só existe nos níveis das visões.
     agregacao: str = ""
+    #: `razao`: ids das medidas `soma` do mesmo conjunto cuja soma, no nível superior, é o
+    #: numerador e o denominador; o resultado é `soma(numerador) * escala / soma(denominador)`
+    #: (denominador zero ou nulo: sem valor). Vazios nas demais agregações.
+    numerador: str = ""
+    denominador: str = ""
+    #: Fator da razão (1 = a própria razão; 100 = por cento; 100000 = por 100 mil).
+    escala: float = 1.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -447,6 +457,10 @@ class Declaracao:
                     "aditiva": m.aditiva,
                     "nota": m.nota or None,
                     "agregacao": m.agregacao or None,
+                    # só a razão os preenche; sempre presentes, como `agregacao`
+                    "numerador": m.numerador or None,
+                    "denominador": m.denominador or None,
+                    "escala": m.escala if m.agregacao == "razao" else None,
                 }
                 for m in self.medidas
             ],
@@ -1301,10 +1315,26 @@ def _validar_visoes(
 def _validar_agregacao(e: _Erros, visoes: list[Visao], medidas: list[Medida]) -> None:
     """`agregar_em` (visão MUN) e `agregacao` (medida) andam juntos: um sem o outro não serve nada."""
     agregaveis = [m.id for m in medidas if m.agregacao]
+    por_id = {m.id: m for m in medidas}
+    for i, m in enumerate(medidas):
+        if m.agregacao != "razao":
+            continue
+        if m.numerador and m.numerador == m.denominador:
+            e.add(f"medida[{i}].denominador", "numerador e denominador são a mesma medida")
+        for campo, alvo in (("numerador", m.numerador), ("denominador", m.denominador)):
+            if not alvo:
+                continue
+            outra = por_id.get(alvo)
+            if outra is None:
+                e.add(f"medida[{i}].{campo}",
+                      f"medida {alvo!r} não existe no conjunto{_sugestao(alvo, list(por_id))}")  # fmt: skip
+            elif outra.agregacao != "soma":
+                e.add(f"medida[{i}].{campo}",
+                      f"a medida {alvo!r} precisa declarar agregacao = \"soma\" (o portal soma os municípios e só então divide)")  # fmt: skip
     for i, v in enumerate(visoes):
         if v.agregar_em and not agregaveis:
             e.add(f"visao[{i}].agregar_em",
-                  "nenhuma medida declara agregacao = \"soma\"; sem medida agregável não há o que servir nos níveis superiores")  # fmt: skip
+                  "nenhuma medida declara agregacao (soma ou razao); sem medida agregável não há o que servir nos níveis superiores")  # fmt: skip
     if agregaveis and not any(v.agregar_em for v in visoes):
         e.add("medida",
               f"a(s) medida(s) {', '.join(agregaveis)} declara(m) agregacao, mas nenhuma visão MUN declara agregar_em")  # fmt: skip
@@ -1315,7 +1345,8 @@ def _validar_medidas(e: _Erros, blocos: list[Any]) -> list[Medida]:
     vistos: set[str] = set()
     for i, b in enumerate(blocos):
         c = f"medida[{i}]"
-        t = _tabela(e, b, c, ("id", "rotulo", "descricao", "unidade", "tipo", "aditiva", "nota", "agregacao"),
+        t = _tabela(e, b, c, ("id", "rotulo", "descricao", "unidade", "tipo", "aditiva", "nota", "agregacao",
+                              "numerador", "denominador", "escala"),
                     ("id", "rotulo", "unidade", "tipo"))  # fmt: skip
         if t is None:
             continue
@@ -1325,9 +1356,23 @@ def _validar_medidas(e: _Erros, blocos: list[Any]) -> list[Medida]:
         vistos.add(mid)
         aditiva = _booleano(e, t, "aditiva", c)
         agregacao = _texto(e, t, "agregacao", c, obrigatorio=False, dentre=AGREGACOES)
-        if agregacao and not aditiva:
+        if agregacao == "soma" and not aditiva:
             e.add(f"{c}.agregacao",
-                  "só uma medida aditiva (aditiva = true) se agrega; taxa, média e razão não se somam entre municípios")  # fmt: skip
+                  "só uma medida aditiva (aditiva = true) se soma; taxa, média e razão não se somam entre municípios (declare agregacao = \"razao\" com numerador e denominador)")  # fmt: skip
+        if agregacao == "razao" and aditiva:
+            e.add(f"{c}.agregacao",
+                  "uma razão não é aditiva: tire aditiva = true (ou use agregacao = \"soma\")")  # fmt: skip
+        numerador = _texto(e, t, "numerador", c, obrigatorio=False, regex=RE_NOME)
+        denominador = _texto(e, t, "denominador", c, obrigatorio=False, regex=RE_NOME)
+        escala = _numero(e, t, "escala", c, minimo=0, minimo_aberto=True, maximo=1e9, padrao=1.0)
+        if agregacao == "razao":
+            for campo, valor in (("numerador", numerador), ("denominador", denominador)):
+                if not valor:
+                    e.add(f"{c}.{campo}", 'agregacao = "razao" exige numerador e denominador (ids de medidas "soma" do conjunto)')  # fmt: skip
+        else:
+            for campo in ("numerador", "denominador", "escala"):
+                if campo in t:
+                    e.add(f"{c}.{campo}", 'só vale com agregacao = "razao"')
         saida.append(
             Medida(
                 id=mid,
@@ -1336,6 +1381,9 @@ def _validar_medidas(e: _Erros, blocos: list[Any]) -> list[Medida]:
                 tipo=_texto(e, t, "tipo", c, dentre=TIPOS_MEDIDA),
                 aditiva=aditiva,
                 agregacao=agregacao,
+                numerador=numerador,
+                denominador=denominador,
+                escala=escala if escala is not None else 1.0,
                 descricao=_texto(e, t, "descricao", c, obrigatorio=False, maximo=600),
                 nota=_texto(e, t, "nota", c, obrigatorio=False, maximo=600),
             )

@@ -51,6 +51,9 @@ chave = "ibge6"
 consulta = "caged_mun.sql"
 descartes = "caged_mun_descartes.sql"
 cabecalhos = ["Código IBGE", "Município"]
+# níveis superiores servidos somando os municípios pelo pai do período (microrregião e
+# mesorregião até 2022; região imediata e intermediária de 2017 em diante)
+agregar_em = ["MICRO", "MESO", "RGI", "RGINT"]
 
 [tempo]
 tipo = "mes"
@@ -64,6 +67,7 @@ rotulo = "Saldo de empregos formais (admissões menos desligamentos)"
 unidade = "movimentações"
 tipo = "bigint"
 aditiva = true
+agregacao = "soma"
 
 [[medida]]
 id = "admissoes"
@@ -71,6 +75,7 @@ rotulo = "Admissões de empregos formais"
 unidade = "movimentações"
 tipo = "bigint"
 aditiva = true
+agregacao = "soma"
 
 [[medida]]
 id = "desligamentos"
@@ -78,6 +83,7 @@ rotulo = "Desligamentos de empregos formais"
 unidade = "movimentações"
 tipo = "bigint"
 aditiva = true
+agregacao = "soma"
 
 [preliminar]
 ultimos_periodos = 2

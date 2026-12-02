@@ -18,7 +18,8 @@ import pytest
 
 RAIZ = Path(__file__).resolve().parents[1]
 _spec = importlib.util.spec_from_file_location(
-    "publicacao_declaracao", RAIZ / "ferramentas" / "quantilica_publicacao" / "declaracao.py"
+    "publicacao_declaracao",
+    RAIZ / "ferramentas" / "quantilica_publicacao" / "declaracao.py",
 )
 decl = importlib.util.module_from_spec(_spec)
 assert _spec and _spec.loader
@@ -1231,7 +1232,7 @@ def _recusa(d: dict, esperado: str) -> None:
 def test_agregacao_de_medida_nao_aditiva_e_recusada():
     d = _agregavel()
     d["medida"][0]["aditiva"] = False
-    _recusa(d, "só uma medida aditiva (aditiva = true) se agrega")
+    _recusa(d, "só uma medida aditiva (aditiva = true) se soma")
 
 
 def test_agregacao_desconhecida_e_recusada():
@@ -1254,7 +1255,11 @@ def test_agregar_em_so_na_visao_mun():
 
 def test_agregar_em_exige_entidade_territorial():
     d = _agregavel()
-    d["entidade"] = {"tipo": "identificador", "rotulo": "Estação", "qualifier": "estacao"}
+    d["entidade"] = {
+        "tipo": "identificador",
+        "rotulo": "Estação",
+        "qualifier": "estacao",
+    }
     d["visao"][0].pop("chave")
     d["visao"][1].pop("chave")
     _recusa(d, "só a visão MUN de uma entidade territorial agrega")
@@ -1276,3 +1281,114 @@ def test_agregar_em_repetido_e_recusado():
     d = _agregavel()
     d["visao"][1]["agregar_em"] = ["MICRO", "MICRO"]
     _recusa(d, "valores repetidos")
+
+
+# --- razão: taxa agregada por numerador e denominador ---------------------------------
+
+
+def _com_razao(**campos) -> dict:
+    """`total` (soma) e `vitimas` (soma) mais a razão `por_cem` = vitimas / total."""
+    d = _agregavel()
+    d["medida"].append(
+        {
+            "id": "vitimas",
+            "rotulo": "V",
+            "unidade": "un",
+            "tipo": "bigint",
+            "aditiva": True,
+            "agregacao": "soma",
+        }
+    )
+    razao = {
+        "id": "por_cem",
+        "rotulo": "Por cem",
+        "unidade": "%",
+        "tipo": "double",
+        "agregacao": "razao",
+        "numerador": "vitimas",
+        "denominador": "total",
+        "escala": 100,
+    }
+    razao.update(campos)
+    d["medida"].append({k: v for k, v in razao.items() if v is not None})
+    return d
+
+
+def test_razao_valida_vai_para_o_espelho():
+    espelho = validar(_com_razao(), SQLS_MUN).espelho()
+    razao = next(m for m in espelho["medidas"] if m["id"] == "por_cem")
+    assert (razao["agregacao"], razao["numerador"], razao["denominador"]) == (
+        "razao",
+        "vitimas",
+        "total",
+    )
+    assert razao["escala"] == 100.0 and razao["aditiva"] is False
+    soma = next(m for m in espelho["medidas"] if m["id"] == "total")
+    assert (soma["numerador"], soma["denominador"], soma["escala"]) == (
+        None,
+        None,
+        None,
+    )
+
+
+def test_razao_sem_escala_vale_um():
+    d = _com_razao(escala=None)
+    razao = validar(d, SQLS_MUN).espelho()["medidas"][-1]
+    assert razao["escala"] == 1.0
+
+
+def test_razao_serve_sozinha_com_agregar_em():
+    """A razão conta como medida agregável: `agregar_em` não exige uma `soma` à parte além dos termos."""
+    obj = validar(_com_razao(), SQLS_MUN)
+    assert [m.id for m in obj.medidas if m.agregacao] == ["total", "vitimas", "por_cem"]
+
+
+def test_razao_exige_numerador_e_denominador():
+    _recusa(_com_razao(numerador=None), 'medidas "soma" do conjunto')
+    _recusa(_com_razao(denominador=None), "exige numerador e denominador")
+
+
+def test_razao_nao_pode_ser_aditiva():
+    _recusa(_com_razao(aditiva=True), "uma razão não é aditiva")
+
+
+def test_razao_com_termo_inexistente_e_recusada():
+    _recusa(
+        _com_razao(numerador="vitimass"),
+        "medida 'vitimass' não existe no conjunto (você quis dizer 'vitimas'?)",
+    )
+
+
+def test_razao_com_termo_que_nao_e_soma_e_recusada():
+    d = _com_razao()
+    d["medida"][1]["agregacao"] = None
+    d["medida"][1]["aditiva"] = False
+    _recusa(d, "a medida 'vitimas' precisa declarar agregacao = \"soma\"")
+
+
+def test_razao_de_razao_e_recusada():
+    d = _com_razao()
+    d["medida"].append({**d["medida"][-1], "id": "outra", "numerador": "por_cem"})
+    _recusa(d, "a medida 'por_cem' precisa declarar agregacao")
+
+
+def test_razao_com_numerador_igual_ao_denominador_e_recusada():
+    _recusa(_com_razao(numerador="total"), "numerador e denominador são a mesma medida")
+
+
+@pytest.mark.parametrize("escala", [0, -1, 1e12])
+def test_razao_com_escala_fora_do_intervalo_e_recusada(escala):
+    _recusa(_com_razao(escala=escala), "fora do intervalo")
+
+
+def test_razao_com_escala_de_texto_e_recusada():
+    _recusa(_com_razao(escala="100"), "esperava número")
+
+
+@pytest.mark.parametrize(
+    "campo,valor", [("numerador", "total"), ("denominador", "total"), ("escala", 100)]
+)
+def test_termos_da_razao_so_valem_com_razao(campo, valor):
+    d = _agregavel()
+    d["medida"][0][campo] = valor
+    _recusa(d, 'só vale com agregacao = "razao"')

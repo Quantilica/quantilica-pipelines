@@ -69,7 +69,10 @@
       "tipo": "bigint",
       "aditiva": true,
       "nota": "Exemplo de nota própria de uma medida.",
-      "agregacao": "soma"
+      "agregacao": "soma",
+      "numerador": null,
+      "denominador": null,
+      "escala": null
     },
     {
       "id": "vitimas_por_sinistro",
@@ -79,7 +82,36 @@
       "tipo": "double",
       "aditiva": false,
       "nota": null,
-      "agregacao": null
+      "agregacao": null,
+      "numerador": null,
+      "denominador": null,
+      "escala": null
+    },
+    {
+      "id": "vitimas",
+      "rotulo": "Vítimas",
+      "descricao": null,
+      "unidade": "vítimas",
+      "tipo": "bigint",
+      "aditiva": true,
+      "nota": null,
+      "agregacao": "soma",
+      "numerador": null,
+      "denominador": null,
+      "escala": null
+    },
+    {
+      "id": "vitimas_por_100_sinistros",
+      "rotulo": "Vítimas por 100 sinistros",
+      "descricao": null,
+      "unidade": "vítimas por 100 sinistros",
+      "tipo": "double",
+      "aditiva": false,
+      "nota": null,
+      "agregacao": "razao",
+      "numerador": "vitimas",
+      "denominador": "sinistros",
+      "escala": 100.0
     }
   ],
   "dimensoes": [

@@ -68,7 +68,8 @@ em DuckDB sobre Parquet sintético e confere colunas, tipos e unicidade da chave
 | | `padrao`, `fracao` | `ultimo`, ou `ultimo_com_cobertura` com `fracao` (o período mais recente com ao menos essa fração das entidades do anterior) |
 | `[[medida]]` | `id`, `rotulo`, `unidade`, `tipo` | `tipo` = `bigint`, `double` ou `numeric`; coluna `m_<id>` |
 | | `aditiva` | somar entre entidades é válido; `descricao` e `nota` opcionais |
-| | `agregacao` | opcional: `soma` habilita a medida nos níveis de `agregar_em` (exige `aditiva = true`); sem ela a medida só existe nos níveis das visões |
+| | `agregacao` | opcional: `soma` (exige `aditiva = true`) ou `razao` (exige `numerador` e `denominador`; não pode ser aditiva) habilita a medida nos níveis de `agregar_em`; sem ela a medida só existe nos níveis das visões |
+| | `numerador`, `denominador`, `escala` | só com `agregacao = "razao"`: ids de duas outras medidas `soma` do conjunto e o fator (padrão `1`; `100` = por cento; `100000` = por 100 mil) |
 | `[[dimensao]]` | `id`, `rotulo`, `valores`, `padrao` | vira coluna `d_<id>` e qualifier (`?tipo_registro=fatal`); sem `valores` a dimensão é aberta |
 | `[[atributo]]` | `id`, `rotulo`, `tipo` | coluna da observação fora da chave (`text`, `date`, `boolean`, `integer`); coluna `a_<id>` |
 | `[[nota_condicional]]` | `texto`, `quando`, `substantivo` | nota que só entra no frame se alguma linha do corte satisfaz `quando` (ver "Notas condicionais") |
@@ -103,15 +104,55 @@ aditiva = true
 agregacao = "soma"      # sem esta linha a medida não é servida nos níveis superiores
 ```
 
-- Só `soma`. Média, taxa e razão **não** se agregam sem peso: a medida fica sem `agregacao` e o
-  portal recusa o pedido dela num nível superior (400, com a lista das agregáveis). Declarar
-  numerador e denominador para a razão é uma extensão futura, não está aqui.
-- `agregacao` exige `aditiva = true`; `agregar_em` exige ao menos uma medida com `agregacao`, e
+- `soma`: a medida aditiva é somada. `razao`: a taxa ou razão (por 100 mil habitantes, por cento, média
+  ponderada) declara o numerador e o denominador, e o portal soma cada um no nível superior e divide as
+  somas, vezes `escala` (ver abaixo). Média, taxa e razão **sem** esses dois termos não se agregam: a
+  medida fica sem `agregacao` e o portal recusa o pedido dela num nível superior (400, com a lista das
+  agregáveis).
+- `agregacao = "soma"` exige `aditiva = true`; `agregar_em` exige ao menos uma medida com `agregacao`, e
   vice-versa. `agregar_em` só vale na visão `MUN`.
 - A linha cujo município não tem pai no período (micro depois de 2022, imediata antes de 2017,
   município criado depois do período) fica **fora** da soma e é contada em `meta.aggregation`.
 - Nada disso muda a carga: as guardas, as conferências e o histórico de revisões seguem sobre as
   visões declaradas.
+
+### Taxas e razões nos níveis superiores
+
+Uma taxa não se soma entre municípios; a média simples das taxas também erra (ignora o peso). A forma
+certa é somar o numerador e o denominador no nível superior e só então dividir:
+
+```toml
+[[medida]]
+id = "obitos"
+tipo = "bigint"
+aditiva = true
+agregacao = "soma"
+
+[[medida]]
+id = "populacao"
+tipo = "bigint"
+aditiva = true
+agregacao = "soma"
+
+[[medida]]
+id = "obitos_por_100mil"
+tipo = "double"
+agregacao = "razao"
+numerador = "obitos"
+denominador = "populacao"
+escala = 100000
+```
+
+- Valor da unidade superior = `soma(obitos) * escala / soma(populacao)`, sobre os municípios do período
+  que têm **os dois** termos: município com um termo nulo fica fora da conta, como na soma.
+- Denominador somado igual a zero: a unidade fica sem valor (a linha não aparece), nunca erro nem infinito.
+- `numerador` e `denominador` são ids de outras medidas do conjunto, **distintos**, ambas com
+  `agregacao = "soma"` (uma razão não é termo de outra razão). `escala` é um número maior que zero e
+  até 1e9; sem ela vale `1`. A razão não pode ser `aditiva`.
+- A própria medida `razao` continua tendo coluna `m_<id>` nas visões `UF` e `MUN` (a consulta a calcula
+  como hoje); a declaração só diz ao portal como refazê-la nos níveis superiores.
+- O espelho (`conjunto.declaracao`) ganha `numerador`, `denominador` e `escala` em toda medida (nulos
+  fora da razão).
 
 ### Notas condicionais
 

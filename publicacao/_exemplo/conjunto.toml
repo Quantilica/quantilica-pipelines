@@ -72,6 +72,26 @@ rotulo = "Vítimas por sinistro"
 unidade = "vítimas"
 tipo = "double"
 
+[[medida]]
+id = "vitimas"
+rotulo = "Vítimas"
+unidade = "vítimas"
+tipo = "bigint"
+aditiva = true
+agregacao = "soma"
+
+# Razão: nos níveis superiores o portal soma `vitimas` e `sinistros` e divide as somas
+# (a média ponderada correta), vezes `escala`.
+[[medida]]
+id = "vitimas_por_100_sinistros"
+rotulo = "Vítimas por 100 sinistros"
+unidade = "vítimas por 100 sinistros"
+tipo = "double"
+agregacao = "razao"
+numerador = "vitimas"
+denominador = "sinistros"
+escala = 100
+
 [[dimensao]]
 id = "tipo_registro"
 rotulo = "Tipo de registro"
