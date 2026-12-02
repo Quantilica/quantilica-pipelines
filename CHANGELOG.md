@@ -30,6 +30,7 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 - Validação em CI (`quantilica-sql validate . --strict`): falha se um `transform.toml` ficar fora do manifest ou se o `engine` for inválido.
 
 ### Corrigido
+- `ferramentas/quantilica_publicacao/declaracao.py`: os campos numéricos da declaração recusam `nan` e `inf` (o TOML os aceita e o `nan` passava por toda comparação de intervalo, por exemplo `queda_maxima_linhas = nan`); o erro diz "esperava número finito".
 - CI: o `validate.yml` instala `quantilica-sql` com `--find-links` da página do próprio pacote no índice Quantilica, em vez de `--index` + `--index-strategy unsafe-best-match`. Antes o uv consultava o índice (GitHub Pages) para cada dependência de terceiros, e o 503 intermitente que ele responde a pacote que não hospeda derrubava o job.
 - Testes: a chave de `tests/lake_aliases.toml` é casada com o `lake_source_id` do registro de fetchers (o `id` quando ele falta), para um renome de fetcher não quebrar `test_every_alias_source_is_in_registry` com `QUANTILICA_REGISTRO_PUBLICO=1`.
 - `tests/lake_aliases.toml`: `btc_posicoes_abertas` sai de `literal_aliases` da B3 (o `lake.py` não o escreve), o que fazia `test_literal_aliases_match_fetcher_lake_py` falhar dentro do workspace.

@@ -31,6 +31,7 @@ import argparse
 import datetime as dt
 import difflib
 import json
+import math
 import re
 import sys
 import tomllib
@@ -671,6 +672,10 @@ def _numero(
     caminho_campo = f"{caminho}.{chave}" if caminho else chave
     if isinstance(v, bool) or not isinstance(v, int | float):
         e.add(caminho_campo, f"esperava número, veio {_tipo(v)}")
+        return padrao
+    if not math.isfinite(v):
+        # o TOML aceita nan e inf; nan passa por toda comparação de intervalo
+        e.add(caminho_campo, f"esperava número finito, veio {v}")
         return padrao
     abaixo = minimo is not None and (v <= minimo if minimo_aberto else v < minimo)
     acima = maximo is not None and (v >= maximo if maximo_aberto else v > maximo)
