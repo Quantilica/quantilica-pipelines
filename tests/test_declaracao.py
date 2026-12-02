@@ -776,7 +776,7 @@ def test_main_devolve_codigo_de_saida(tmp_path, capsys):
     assert "versão 7 não suportada" in capsys.readouterr().err
 
 
-# --- nota condicional (emenda de 26/11/2026 ao ADR) -----------------------------------
+# --- nota condicional -----------------------------------
 
 
 def com_notas(*blocos: dict) -> dict:

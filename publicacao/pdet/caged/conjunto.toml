@@ -1,5 +1,5 @@
 # Novo CAGED (MTE, PDET): movimentações de empregos formais por UF e município.
-# Formato: publicacao/README.md. O validador é infra/publicacao/declaracao.py.
+# Formato: publicacao/README.md. O validador é ferramentas/quantilica_publicacao/declaracao.py.
 
 schema_versao = 1
 id = "pdet/caged"

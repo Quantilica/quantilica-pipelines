@@ -1,7 +1,7 @@
 # ruff: noqa: E501
 """DDL das tabelas de dados de um conjunto publicado, gerada da declaração espelhada.
 
-ADR de 25/11/2026 (D2): cada visão de um conjunto tem **uma tabela física**
+Cada visão de um conjunto tem **uma tabela física**
 ``publicacao.c_<fonte>_<conjunto>_<nivel>``, fora do Alembic. A forma da tabela vem só da
 declaração (``publicacao.conjunto.declaracao``, o espelho de ``Declaracao.espelho()``):
 
@@ -21,14 +21,14 @@ carregador da estação de coleta: cria a tabela nova com
 colunas de ``colunas_da_tabela`` e troca por ``RENAME``.
 
 **De quem é este arquivo.** Deste repositório (``quantilica-pipelines``), ao lado das
-declarações e do validador. O portal guarda uma cópia idêntica byte a byte em
-``quantilica_portal/core/publicacao_ddl.py`` (ele só pode importar o que está no próprio
-pacote) e um teste dele falha se as duas divergirem: edite aqui e copie para lá. O mesmo vale
-para ``publicacao_registro.sql`` (o DDL do registro, da migração ``p137`` do portal).
+declarações e do validador. O repositório do portal guarda uma cópia idêntica byte a byte
+(ele só pode importar o que está no próprio pacote) e um teste de lá falha se as duas
+divergirem: edite aqui e copie para lá. O mesmo vale para ``publicacao_registro.sql`` (o DDL
+do registro, executado pela migração do portal que o cria).
 
 **Por que este arquivo é autocontido.** O carregador roda fora do app do portal e o portal
 não importa nada daqui além da cópia. Este módulo só importa a biblioteca padrão e o
-SQLAlchemy e não importa nada de ``quantilica_portal`` nem do validador: é carregado pelo
+SQLAlchemy e não importa nada do app do portal nem do validador: é carregado pelo
 caminho do arquivo (``importlib.util.spec_from_file_location``). A regra de forma da tabela
 mora só aqui.
 

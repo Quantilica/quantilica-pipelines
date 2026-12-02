@@ -1,6 +1,6 @@
 # DFP da CVM: contas principais das demonstrações financeiras padronizadas das companhias
 # abertas, por companhia e exercício social.
-# Formato: publicacao/README.md. O validador é infra/publicacao/declaracao.py.
+# Formato: publicacao/README.md. O validador é ferramentas/quantilica_publicacao/declaracao.py.
 
 schema_versao = 1
 id = "cvm/dfp"

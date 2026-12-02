@@ -1,8 +1,8 @@
 -- DDL do registro dos conjuntos publicados (schema `publicacao`): conjunto, medida,
 -- entidade e carga. Referência versionada ao lado de `publicacao_ddl.py`, que cria as
--- tabelas de dados; a origem são as migrações `p137_publicacao.py` e `p147_tabelas_de_revisao.py`
--- (tabelas de revisão, só a parte do schema `publicacao`) do portal, sem os GRANT, que dependem
--- de variável de ambiente. Um teste do portal falha se este arquivo divergir das migrações.
+-- tabelas de dados; a origem são as migrações do portal que criam o registro e as tabelas
+-- de revisão (só a parte do schema `publicacao`), sem os GRANT, que dependem de variável
+-- de ambiente. Um teste do portal falha se este arquivo divergir das migrações.
 -- Idempotente. Não edite à mão: veja o teste do portal para regravar.
 
 DO $$

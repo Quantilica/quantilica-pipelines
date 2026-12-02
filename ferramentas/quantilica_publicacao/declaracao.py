@@ -2,7 +2,8 @@
 # ruff: noqa: E501
 """declaracao.py: validador da declaração de um conjunto tabular publicado.
 
-Cumpre o ADR de 25/11/2026 ("Publicação genérica de dados tabulares no portal", D1).
+Implementa a publicação genérica de dados tabulares no portal: a declaração é a única
+entrada que o carregador e o portal precisam para servir um conjunto.
 Lê `conjunto.toml` (e as consultas `.sql` ao lado) do catálogo `publicacao/<fonte>/<conjunto>/`
 do `quantilica-pipelines` e devolve uma `Declaracao` imutável, ou levanta `DeclaracaoInvalida`
 com **todos** os erros de uma vez (um por linha, com o caminho do campo). A validação é
@@ -70,8 +71,8 @@ PADROES_TEMPO = ("ultimo", "ultimo_com_cobertura")
 TIPOS_MEDIDA = ("bigint", "double", "numeric")
 TIPOS_ATRIBUTO = ("text", "date", "boolean", "integer")
 
-#: Nota condicional (emenda de 26/11/2026 ao ADR): conjunto pequeno e fechado de operadores
-#: e de marcadores. Acrescentar um item exige emenda ao ADR, não um campo avulso.
+#: Nota condicional: conjunto pequeno e fechado de operadores e de marcadores.
+#: Acrescentar um item é mudança do formato (com versão do espelho), não um campo avulso.
 OPERADORES_NOTA = ("igual_a", "diferente_de")
 MARCADORES_NOTA = ("n", "valores")
 _RE_MARCADOR = re.compile(r"\{([^{}]*)\}")
@@ -79,14 +80,14 @@ _RE_MES_DIA = re.compile(r"^(\d{2})-(\d{2})$")
 
 #: Níveis e chaves que o portal sabe ligar ao mapa (`dim.geo_*`): o leitor do portal só
 #: resolve estes (`UF`/`sigla` em `dim.geo_uf`, `MUN`/`ibge6`|`ibge7` em `dim.geo_municipio`).
-#: `REGIAO`/`ibge1` saiu (ADR de 29/11/2026): o leitor nunca o suportou e nenhum conjunto o usa.
+#: `REGIAO`/`ibge1` não é aceito: o leitor nunca o suportou e nenhum conjunto o usa.
 CHAVES_DO_NIVEL = {
     "UF": ("sigla",),
     "MUN": ("ibge6", "ibge7"),
 }
 
 #: Níveis territoriais SUPERIORES ao município que o portal serve agregando a visão `MUN` na
-#: leitura, com os pais do PERÍODO da linha (`dim.geo_municipio_vigencia`, p155): `MICRO`
+#: leitura, com os pais do PERÍODO da linha (`dim.geo_municipio_vigencia`): `MICRO`
 #: (microrregião, N9, só 2000-2022), `MESO` (mesorregião, N8, só 2000-2022), `RGI` (região
 #: geográfica imediata, N25, 2017+) e `RGINT` (intermediária, N24, 2017+). Não são visões (não
 #: têm tabela nem consulta): a visão `MUN` os declara em `agregar_em`.
@@ -104,8 +105,8 @@ QUALIFIERS_RESERVADOS = frozenset(
     {"tempo", "periodo", "entidade", "snapshot", "geo", "limit", "format"}
 )
 
-#: Limites padrão e teto duro de cada limite (ADR D2 e D4). O teto não se negocia na
-#: declaração: acima dele o ADR precisa ser emendado.
+#: Limites padrão e teto duro de cada limite. O teto não se negocia na declaração:
+#: acima dele é mudança do formato, não do conjunto.
 LIMITES_PADRAO = {
     "max_linhas_cs": 10_000,
     "max_entidades_painel": 50,
@@ -119,7 +120,7 @@ LIMITES_TETO = {
     "max_linhas_tabela": 5_000_000,
 }
 
-#: Teto do histórico de revisões por visão (ADR de 29/11/2026, D5): padrão e máximo aceito em
+#: Teto do histórico de revisões por visão: padrão e máximo aceito em
 #: `[revisoes] teto`. É a quantidade de eventos (uma linha por medida que difere) que uma
 #: carga pode gravar em `publicacao.revisao`; acima dele o carregador grava só a quebra e
 #: reinicia o piso de cobertura. `0` desliga o histórico do conjunto (qualquer diferença vira
@@ -1882,7 +1883,7 @@ _FAMILIA_DO_ATRIBUTO = {
 
 
 def colunas_esperadas(decl: Declaracao, visao: Visao) -> list[ColunaEsperada]:
-    """Colunas, em ordem, que a consulta da visão devolve (ADR D3).
+    """Colunas, em ordem, que a consulta da visão devolve.
 
     `entidade`, `entidade_rotulo` (obrigatória só para entidade 'identificador'),
     `entidade_<chave>` por chave alternativa, `periodo` (data do primeiro dia do período),

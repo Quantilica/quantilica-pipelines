@@ -5,8 +5,8 @@ declara **um conjunto**: de onde vêm os dados no lake, como viram uma tabela po
 (UF, município, companhia...), em que unidade, sob qual licença e com que conferências.
 O carregador valida a declaração, calcula as consultas em DuckDB sobre o lake e grava o
 resultado no portal; o portal serve os cortes (`cs:`) e painéis (`panel:`) lendo só o que o
-carregador espelhou. O desenho está no ADR de 25/11/2026 ("Publicação genérica de dados
-tabulares no portal").
+carregador espelhou. Cada conjunto é só uma declaração: o carregador e o portal não têm
+código por fonte.
 
 ```
 publicacao/
@@ -18,7 +18,7 @@ publicacao/
 
 Conjunto novo = `conjunto.toml` + `.sql` + um teste com Parquet sintético. Nada de migração,
 adapter, escopo ou lista no portal. O que não cabe na declaração fica **na SQL** (regra de
-negócio, por exemplo mov + fora do prazo − exclusões) e não vira campo novo sem ADR.
+negócio, por exemplo mov + fora do prazo − exclusões) e não vira campo novo no formato sem uma decisão de projeto registrada.
 
 ## Validar e testar
 
@@ -289,16 +289,16 @@ no portal, na mesma transação da troca dos dados: a declaração com os padrõ
 o nome de cada tabela gerada e as listas no plural (`visoes`, `medidas`, `dimensoes`,
 `atributos`, `conferencias`), **sem** o layout do lake (`entrada`) e sem o texto das consultas.
 O portal valida esse JSON com modelo próprio e tolerante (aceita `schema_versao` N e N−1) e
-guarda o mesmo exemplo em `tests/fixtures/publicacao_exemplo.json`. O arquivo `_exemplo.json` daqui
+guarda o mesmo exemplo numa fixture (`publicacao_exemplo.json`). O arquivo `_exemplo.json` daqui
 é o espelho de `_exemplo/conjunto.toml`; para regravá-lo (e o do portal, igual byte a byte):
 
 ```bash
 python ferramentas/quantilica_publicacao/declaracao.py --espelho publicacao/_exemplo/conjunto.toml > publicacao/_exemplo.json
-cp publicacao/_exemplo.json quantilica-portal/tests/fixtures/publicacao_exemplo.json
+cp publicacao/_exemplo.json <repositório do portal>/tests/fixtures/publicacao_exemplo.json
 ```
 
-`tests/test_publicacao.py` falha se `_exemplo.json` divergir do que o validador gera, e o teste
-`tests/test_publicacao_pipelines.py` do portal, se a fixture dele divergir de `_exemplo.json`.
+`tests/test_publicacao.py` falha se `_exemplo.json` divergir do que o validador gera, e um teste
+do repositório do portal, se a fixture dele divergir de `_exemplo.json`.
 
 ## As ferramentas (`ferramentas/quantilica_publicacao/`)
 
@@ -308,9 +308,9 @@ Moram aqui, ao lado das declarações, para a CI pública validá-las:
 |---|---|
 | `declaracao.py` | o validador (só biblioteca padrão): `carregar`, `validar`, `Declaracao.espelho()`, linha de comando |
 | `consulta.py` | roda as consultas sobre o lake com DuckDB (`preparo` vira a tabela `base`) |
-| `publicacao_ddl.py` | o criador das tabelas de dados de cada visão (SQLAlchemy); o portal guarda uma cópia idêntica byte a byte, conferida por teste dele |
-| `publicacao_registro.sql` | o DDL do registro (`conjunto`, `medida`, `entidade`, `carga`), igual ao que a migração `p137` do portal executa, conferido por teste do portal |
+| `publicacao_ddl.py` | o criador das tabelas de dados de cada visão (SQLAlchemy); o repositório do portal guarda uma cópia idêntica byte a byte, conferida por teste de lá |
+| `publicacao_registro.sql` | o DDL do registro (`conjunto`, `medida`, `entidade`, `carga`), igual ao que a migração do portal que cria o registro executa, conferido por teste do portal |
 
 O carregador que grava no portal usa estes arquivos pelo caminho (`QUANTILICA_PIPELINES_DIR`).
-Mudou o `publicacao_ddl.py` ou o `.sql`: copie para o portal (o primeiro) e regrave o segundo
-pelo script do teste do portal; os dois lados falham se divergirem.
+Mudou o `publicacao_ddl.py` ou o `.sql`: copie para o repositório do portal (o primeiro) e regrave o segundo
+pelo script do teste de lá; os dois lados falham se divergirem.
