@@ -248,3 +248,37 @@ def montar_exemplo(lake: Path) -> None:
             ("SEM", "RJ", "2025-06-05", "fatal", "1", "false"),  # município inválido
         ],
     )
+
+
+def montar_ons_carga(lake: Path) -> None:
+    """Dados do conjunto `ons/carga-mensal`, com os tipos do Parquet do lake.
+
+    O lake guarda `din_instante` como `TIMESTAMP` no último dia do mês e a carga como `DOUBLE`.
+    Códigos de subsistema com espaço à direita (`'N '`, `'S '`), o nome do `SE` que muda
+    (vale o mais recente), um mês com um subsistema zerado (2024-03), um mês todo zerado
+    (2024-04, ainda não apurado) e um mês com valor ausente (2024-05).
+    """
+    destino = lake / "ons/carga-mensal/carga-mensal.parquet"
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    nomes = {"N ": "Norte", "NE": "Nordeste", "S ": "Sul", "SE": "Sudeste/Centro-Oeste"}
+    meses = {
+        "2024-01-31": (100.5, 200.25, 300.0, 400.0),
+        "2024-02-29": (110.0, 210.0, 310.0, 410.0),
+        "2024-03-31": (120.0, 220.0, 320.0, 0.0),
+        "2024-04-30": (0.0, 0.0, 0.0, 0.0),
+        "2024-05-31": (130.0, 230.0, 330.0, None),
+    }
+    linhas = []
+    for dia, valores in meses.items():
+        for (codigo, nome), valor in zip(nomes.items(), valores, strict=True):
+            if codigo == "SE" and dia == "2024-01-31":
+                nome = "Sudeste"  # nome antigo; o mais recente é o que vale
+            linhas.append((codigo, nome, dia, valor))
+    con = duckdb.connect()
+    con.execute(
+        "CREATE TABLE t (id_subsistema VARCHAR, nom_subsistema VARCHAR, "
+        "din_instante TIMESTAMP, val_cargaenergiamwmed DOUBLE)"
+    )
+    con.executemany("INSERT INTO t VALUES (?, ?, ?, ?)", linhas)
+    con.execute("COPY t TO '" + str(destino).replace("'", "''") + "' (FORMAT parquet)")
+    con.close()

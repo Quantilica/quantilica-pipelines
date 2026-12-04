@@ -12,6 +12,7 @@ código por fonte.
 publicacao/
   pdet/caged/        conjunto.toml  caged_base.sql  caged_uf.sql  caged_mun.sql  ...
   cvm/dfp/           conjunto.toml  dfp_base.sql    dfp_cia.sql
+  ons/carga-mensal/  conjunto.toml  carga_subsistema.sql
   _exemplo/          declaração fictícia com todos os campos (não é publicada)
   _exemplo.json      o espelho do exemplo: contrato com o portal (ver "Espelho")
 ```

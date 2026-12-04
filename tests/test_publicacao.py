@@ -94,6 +94,7 @@ def test_linha_de_comando_valida_o_catalogo_inteiro(capsys):
     assert dec.main(args) == 0
     saida = capsys.readouterr().out
     assert "ok  pdet/caged" in saida and "ok  cvm/dfp" in saida
+    assert "ok  ons/carga-mensal" in saida
     assert "exemplo" not in saida
     assert dec.main([str(EXEMPLO)]) == 0
 
@@ -102,6 +103,7 @@ def test_o_catalogo_tem_caged_e_dfp():
     assert {c.parent.parent.name + "/" + c.parent.name for c in REAIS} >= {
         "pdet/caged",
         "cvm/dfp",
+        "ons/carga-mensal",
     }
 
 
@@ -178,6 +180,7 @@ def lake(tmp_path: Path) -> Path:
     raiz = tmp_path / "l'ake"  # aspas no caminho: nada de interpolação frágil no SQL
     lake_mod.montar_caged(raiz)
     lake_mod.montar_dfp(raiz)
+    lake_mod.montar_ons_carga(raiz)
     lake_mod.montar_exemplo(raiz)
     return raiz
 
@@ -317,6 +320,68 @@ def test_exemplo_exercita_dimensao_atributo_e_descartes(lake):
     fatal = next(r for r in sp if r[i["d_tipo_registro"]] == "fatal")
     assert fatal[i["m_sinistros"]] == 2 and fatal[i["m_vitimas_por_sinistro"]] == 2.0
     assert saida["MUN#"][1] == [("sem_municipio", 1)]
+
+
+# --- ONS, carga mensal por subsistema -------------------------------------------------
+
+ONS_TOML = PUBLICACAO / "ons" / "carga-mensal" / "conjunto.toml"
+
+
+def test_ons_carga_tira_espacos_usa_o_primeiro_dia_e_o_nome_mais_recente(lake):
+    d, saida = rodar(ONS_TOML, lake)
+    cols, linhas = saida["SUBSISTEMA"]
+    i = {c: k for k, (c, _) in enumerate(cols)}
+    por = {(r[i["entidade"]], r[i["periodo"]]): r for r in linhas}
+    # 'N ' e 'S ' viram 'N' e 'S'; o dia 31/01 vira o primeiro dia do mês
+    assert {e for e, _ in por} == {"N", "NE", "S", "SE"}
+    assert por[("N", D(2024, 1, 1))][i["m_carga"]] == 100.5
+    assert por[("NE", D(2024, 1, 1))][i["m_carga"]] == 200.25
+    assert por[("S", D(2024, 2, 1))][i["m_carga"]] == 310.0
+    assert all(p.day == 1 for _, p in por)
+    # o nome é o da linha mais recente, em todas as linhas da entidade
+    assert {r[i["entidade_rotulo"]] for r in linhas if r[i["entidade"]] == "SE"} == {
+        "Sudeste/Centro-Oeste"
+    }
+    assert {r[i["entidade_rotulo"]] for r in linhas if r[i["entidade"]] == "N"} == {
+        "Norte"
+    }
+    assert all(isinstance(r[i["m_carga"]], float) for r in linhas)
+    # a soma dos quatro subsistemas é a carga do SIN (a medida é aditiva)
+    assert d.medidas[0].aditiva
+    sin = sum(v[i["m_carga"]] for (_, p), v in por.items() if p == D(2024, 1, 1))
+    assert sin == 100.5 + 200.25 + 300.0 + 400.0
+
+
+def test_ons_carga_deixa_de_fora_o_mes_que_o_ons_ainda_nao_apurou(lake):
+    _, saida = rodar(ONS_TOML, lake)
+    cols, linhas = saida["SUBSISTEMA"]
+    i = {c: k for k, (c, _) in enumerate(cols)}
+    periodos = {r[i["periodo"]] for r in linhas}
+    # 2024-03 (um subsistema zerado), 2024-04 (todos zerados) e 2024-05 (valor ausente) saem
+    assert periodos == {D(2024, 1, 1), D(2024, 2, 1)}
+    assert len(linhas) == 8
+    assert all(r[i["m_carga"]] > 0 for r in linhas)
+
+
+def test_ons_carga_declara_licenca_entidade_guardas_e_conferencias():
+    d = carregar(ONS_TOML)
+    assert d.estado in ("rascunho", "publicado")
+    assert d.fonte.licenca == "Creative Commons Atribuição (CC BY)"
+    assert "dados.ons.org.br/dataset/carga-mensal" in d.fonte.atribuicao
+    assert d.entidade.tipo == "identificador" and d.entidade.qualifier == "subsistema"
+    assert [v.nivel for v in d.visoes] == ["SUBSISTEMA"]
+    assert [m.unidade for m in d.medidas] == ["MWmed"]
+    # o piso de cobertura é o número de subsistemas e a série começa em 2000-01
+    assert d.guardas.cobertura_minima_entidades == 4
+    assert d.guardas.periodos_continuos and d.guardas.periodo_inicial == "2000-01"
+    # uma conferência por entidade e a soma dos subsistemas, ambas do mesmo mês
+    assert {(c.entidade, c.periodo) for c in d.conferencias} == {
+        ("SE", "2019-06"),
+        ("", "2019-06"),
+    }
+    soma = next(c for c in d.conferencias if not c.entidade)
+    se = next(c for c in d.conferencias if c.entidade == "SE")
+    assert se.valor < soma.valor < 100_000  # um subsistema cabe dentro do SIN
 
 
 # --- cópias divergentes da DFP: moda, tabela de correções e auditoria ----------------
