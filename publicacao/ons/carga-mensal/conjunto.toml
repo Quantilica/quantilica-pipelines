@@ -1,0 +1,77 @@
+# Carga de energia mensal por subsistema do Sistema Interligado Nacional (ONS, Dados Abertos).
+# Formato: publicacao/README.md. O validador é ferramentas/quantilica_publicacao/declaracao.py.
+
+schema_versao = 1
+id = "ons/carga-mensal"
+titulo = "Carga de energia mensal por subsistema (ONS)"
+titulo_curto = "ONS"
+descricao = "Carga de energia mensal dos quatro subsistemas do Sistema Interligado Nacional (Norte, Nordeste, Sul e Sudeste/Centro-Oeste), de 2000 em diante, em MWmed (megawatts médios), apurada com os dados de medição para faturamento enviados pela CCEE ao ONS."
+estado = "rascunho"
+catalogo = "ons/carga-mensal"
+notas = [
+  "A definição de carga mudou ao longo da série: até 2014-12 é a carga atendida por usinas despachadas ou programadas pelo ONS; de 2015-01 a 2021-02 soma as não despachadas; desde 29/04/2023 soma a estimativa de micro e minigeração distribuída. Não compare meses de definições diferentes sem esse cuidado.",
+  "Os meses ainda não apurados (o ONS os grava com carga zero) ficam de fora até que os quatro subsistemas tenham valor. O ONS pode revisar meses já publicados.",
+]
+
+[fonte]
+orgao = "Operador Nacional do Sistema Elétrico (ONS)"
+licenca = "Creative Commons Atribuição (CC BY)"
+atribuicao = "Fonte: Operador Nacional do Sistema Elétrico (ONS), Dados Abertos, Carga de Energia Mensal (https://dados.ons.org.br/dataset/carga-mensal), sob a licença Creative Commons Atribuição (CC BY). Dados reorganizados pelo Quantilica por subsistema e mês; carga em MWmed."
+redistribuicao = "livre"
+url = "https://dados.ons.org.br/dataset/carga-mensal"
+
+# O subsistema não é território do IBGE: não liga ao mapa e a chave é o código do ONS.
+[entidade]
+tipo = "identificador"
+rotulo = "Subsistema"
+qualifier = "subsistema"
+
+[[entrada]]
+nome = "carga"
+glob = "ons/carga-mensal/*.parquet"
+
+[[visao]]
+nivel = "SUBSISTEMA"
+consulta = "carga_subsistema.sql"
+cabecalhos = ["Código", "Subsistema"]
+
+[tempo]
+tipo = "mes"
+frequencia = "monthly"
+alinhamento_painel = "inicio"
+padrao = "ultimo"
+
+[[medida]]
+id = "carga"
+rotulo = "Carga de energia mensal"
+unidade = "MWmed"
+tipo = "double"
+aditiva = true
+descricao = "Carga de energia do subsistema no mês, em megawatts médios. A soma dos quatro subsistemas é a carga do Sistema Interligado Nacional."
+
+[guardas]
+queda_maxima_linhas = 0.10
+periodos_nao_somem = true
+periodos_continuos = true
+periodo_inicial = "2000-01"
+cobertura_minima_entidades = 4
+queda_maxima_entidades_por_periodo = 0.10
+# O ONS revisa meses recentes (entre duas versões de novembro, 21 meses mudaram, no máximo 0,4%).
+revisao_maxima_total = 0.02
+
+[[conferencia]]
+nivel = "SUBSISTEMA"
+entidade = "SE"
+medida = "carga"
+periodo = "2019-06"
+valor = 37203.97337117
+tolerancia_relativa = 0.0001
+referencia = "ONS, Dados Abertos, Carga de Energia Mensal (CARGA_MENSAL.csv): Sudeste/Centro-Oeste, 2019-06-30, 37203.97337117 MWmed"
+
+[[conferencia]]
+nivel = "SUBSISTEMA"
+medida = "carga"
+periodo = "2019-06"
+valor = 63745.79248249
+tolerancia_relativa = 0.0001
+referencia = "ONS, Dados Abertos, Carga de Energia Mensal (CARGA_MENSAL.csv): soma dos quatro subsistemas em 2019-06-30 (5517.75934638 + 10265.16749353 + 10758.89227141 + 37203.97337117 MWmed)"
