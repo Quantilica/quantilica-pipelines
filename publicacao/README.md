@@ -39,6 +39,38 @@ lê arquivo por caminho literal e licença que restringe obra derivada sem parec
 todos aparecem de uma vez, com o caminho do campo. O teste do repositório roda cada consulta
 em DuckDB sobre Parquet sintético e confere colunas, tipos e unicidade da chave.
 
+## O que a declaração define e o que o portal administra
+
+A declaração **define** o conjunto: a consulta, a estrutura (visões, medidas, dimensões, atributos, tipos
+e ids), a fonte e a licença, as guardas, as conferências e `limites.max_linhas_tabela`. O carregador
+regrava tudo isso a cada carga. O que o portal **mostra** do conjunto passa a ser dado do banco, editado
+na área de administração e na API do portal; o valor que está na declaração é só o valor **inicial**
+(a semente): o carregador o grava na primeira vez que registra o conjunto e, depois disso, **nunca** o
+sobrescreve. A cada carga ele só atualiza a semente (o que a declaração traz hoje), para que "restaurar
+da semente" no portal traga de volta o valor atual do arquivo, e imprime os campos que manteve.
+
+| Campo | Dono depois do primeiro registro |
+|---|---|
+| `estado` | administrador do portal (publicar passa pelo critério de entrada; aposentar vale na hora) |
+| `titulo`, `titulo_curto`, `descricao` | administrador |
+| `notas`, `[[nota_condicional]]`, `[preliminar]` | administrador |
+| `[limites]`: `max_linhas_cs`, `max_entidades_painel`, `max_linhas_painel` | administrador |
+| rótulos: `[entidade].rotulo`, `cabecalhos` das visões, `rotulo`, `descricao`, `unidade` e `nota` das medidas, `rotulo` das dimensões e dos atributos | administrador |
+| tabela de correções (`correcoes = "arquivo.csv"`) | administrador; o CSV é a semente, e o valor gravado no banco é o que a consulta usa (mudar uma correção recarrega o conjunto) |
+| consulta, estrutura, `[fonte]`, `[[conferencia]]`, `[guardas]`, `limites.max_linhas_tabela`, `catalogo`, `[[entrada]]` | declaração (regravado a cada carga) |
+
+A divisão está escrita em um lugar só, `ferramentas/quantilica_publicacao/publicacao_ajustes.py`, que o
+carregador e o portal usam (o portal guarda uma cópia idêntica). Consequências para quem escreve a
+declaração:
+
+- mudar o `titulo` ou uma nota no arquivo de um conjunto que já está no ar **não muda** o que o portal
+  mostra: o administrador decide, e a mudança fica disponível como "a declaração mudou" para ser
+  aplicada pela tela;
+- `estado = "publicado"` num conjunto novo vale só na primeira carga e passa pelo critério de entrada
+  do carregador; para promover um conjunto que já existe, use a administração do portal (a mesma regra,
+  `ferramentas/quantilica_publicacao/publicacao_entrada.py`, é aplicada lá);
+- o formato do `conjunto.toml` e o espelho não mudam (`schema_versao` continua 1).
+
 ## O `conjunto.toml`
 
 `schema_versao = 1` é obrigatório. Campos desconhecidos são erro.
@@ -47,7 +79,7 @@ em DuckDB sobre Parquet sintético e confere colunas, tipos e unicidade da chave
 |---|---|---|
 | raiz | `id` | `<fonte>/<conjunto>`, minúsculas, dígitos e hífen; a fonte é um id do registro de fetchers e o QSID fica `cs:<fonte>/<conjunto>/<medida>` |
 | | `titulo`, `titulo_curto`, `descricao` | `titulo_curto` (opcional) prefixa o rótulo do corte ("DFP: Ativo total") |
-| | `estado` | `rascunho`, `publicado` ou `aposentado`; `publicado` exige `[[conferencia]]`; `rascunho` não aparece em nenhuma listagem |
+| | `estado` | `rascunho`, `publicado` ou `aposentado`; `publicado` exige `[[conferencia]]`; `rascunho` não aparece em nenhuma listagem. **Valor inicial**: só vale na primeira vez que o conjunto é registrado; depois o estado é do administrador do portal (ver "O que a declaração define e o que o portal administra") |
 | | `catalogo` | id do dataset do catálogo (`fonte/dataset`), liga o conjunto à ficha |
 | | `preparo` | `.sql` que cria a tabela temporária `base` (ver "Consultas") |
 | | `correcoes`, `auditoria` | CSV de correções (vira a tabela temporária `correcoes`) e a `.sql` que audita o desempate e as correções (ver "Correções e auditoria"); `correcoes` exige `auditoria` |
@@ -74,8 +106,8 @@ em DuckDB sobre Parquet sintético e confere colunas, tipos e unicidade da chave
 | `[[dimensao]]` | `id`, `rotulo`, `valores`, `padrao` | vira coluna `d_<id>` e qualifier (`?tipo_registro=fatal`); sem `valores` a dimensão é aberta |
 | `[[atributo]]` | `id`, `rotulo`, `tipo` | coluna da observação fora da chave (`text`, `date`, `boolean`, `integer`); coluna `a_<id>` |
 | `[[nota_condicional]]` | `texto`, `quando`, `substantivo` | nota que só entra no frame se alguma linha do corte satisfaz `quando` (ver "Notas condicionais") |
-| `[preliminar]` | `ultimos_periodos`, `nota` | os últimos N períodos carregados ganham a frase "A competência 2026-07 é preliminar: " seguida da `nota`, que é a oração que a completa e termina com ponto ("ainda recebem movimentações fora do prazo e exclusões.") |
-| `[limites]` | `max_linhas_cs`, `max_entidades_painel`, `max_linhas_painel`, `max_linhas_tabela` | padrão 10.000 / 50 / 100.000 / 1.000.000; teto duro 10.000 / 50 / 100.000 / 5.000.000 |
+| `[preliminar]` | `ultimos_periodos`, `nota` | (valor inicial) os últimos N períodos carregados ganham a frase "A competência 2026-07 é preliminar: " seguida da `nota`, que é a oração que a completa e termina com ponto ("ainda recebem movimentações fora do prazo e exclusões.") |
+| `[limites]` | `max_linhas_cs`, `max_entidades_painel`, `max_linhas_painel`, `max_linhas_tabela` | padrão 10.000 / 50 / 100.000 / 1.000.000; teto duro 10.000 / 50 / 100.000 / 5.000.000. Os três primeiros são limites de leitura e valem como **valor inicial**; `max_linhas_tabela` é do carregador e fica sempre na declaração |
 | `[revisoes]` | `teto` | opcional: máximo de eventos de revisão que uma carga grava por visão (inteiro de 0 a 5.000.000, padrão 200.000; ver "Histórico de revisões"); não vai no espelho |
 | `[guardas]` | ver abaixo | recusam a troca da tabela quando o cálculo parece errado |
 | `[[conferencia]]` | `nivel`, `medida`, `periodo`, `entidade`, `dimensoes`, `valor`, `tolerancia_relativa`, `referencia` | valor conhecido da fonte; sem `entidade`, é a soma das entidades da visão; `dimensoes = {<dimensão> = "<valor>"}` fixa o valor de uma dimensão em vez de somar todos; a primeira carga falha se não bater |
@@ -310,8 +342,10 @@ Moram aqui, ao lado das declarações, para a CI pública validá-las:
 | `declaracao.py` | o validador (só biblioteca padrão): `carregar`, `validar`, `Declaracao.espelho()`, linha de comando |
 | `consulta.py` | roda as consultas sobre o lake com DuckDB (`preparo` vira a tabela `base`) |
 | `publicacao_ddl.py` | o criador das tabelas de dados de cada visão (SQLAlchemy); o repositório do portal guarda uma cópia idêntica byte a byte, conferida por teste de lá |
-| `publicacao_registro.sql` | o DDL do registro (`conjunto`, `medida`, `entidade`, `carga`), igual ao que a migração do portal que cria o registro executa, conferido por teste do portal |
+| `publicacao_ajustes.py` | a divisão entre o que a declaração define e o que o administrador do portal edita (`CAMPOS_ADMIN`, `extrair`, `aplicar`, `mesclar`) e a validação da tabela de correções (só biblioteca padrão); o portal guarda uma cópia idêntica |
+| `publicacao_entrada.py` | o critério de entrada do estado `publicado` (conferência, licença, volume, carga), sobre o espelho e sobre o que o banco guarda da carga (só biblioteca padrão); o carregador e o portal chamam as mesmas funções; o portal guarda uma cópia idêntica |
+| `publicacao_registro.sql` | o DDL do registro (`conjunto`, `medida`, `entidade`, `carga`, as tabelas de revisão, o histórico das edições e as fontes com adapter à mão), igual ao que as migrações do portal que o criam executam, conferido por teste do portal |
 
 O carregador que grava no portal usa estes arquivos pelo caminho (`QUANTILICA_PIPELINES_DIR`).
-Mudou o `publicacao_ddl.py` ou o `.sql`: copie para o repositório do portal (o primeiro) e regrave o segundo
-pelo script do teste de lá; os dois lados falham se divergirem.
+Mudou o `publicacao_ddl.py`, o `publicacao_ajustes.py` ou o `publicacao_entrada.py`: copie para o
+repositório do portal e regrave o `.sql` pelo script do teste de lá; os dois lados falham se divergirem.
