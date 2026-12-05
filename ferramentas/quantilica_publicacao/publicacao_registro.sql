@@ -1,8 +1,9 @@
 -- DDL do registro dos conjuntos publicados (schema `publicacao`): conjunto, medida,
 -- entidade e carga. Referência versionada ao lado de `publicacao_ddl.py`, que cria as
--- tabelas de dados; a origem são as migrações do portal que criam o registro e as tabelas
--- de revisão (só a parte do schema `publicacao`), sem os GRANT, que dependem de variável
--- de ambiente. Um teste do portal falha se este arquivo divergir das migrações.
+-- tabelas de dados; a origem são as migrações `p137_publicacao.py`, `p147_tabelas_de_revisao.py`
+-- (tabelas de revisão, só a parte do schema `publicacao`) e `p169_conjuntos_publicados_administraveis.py`
+-- (campos do administrador, histórico e fontes com adapter) do portal, sem os GRANT, que dependem
+-- de variável de ambiente. Um teste do portal falha se este arquivo divergir das migrações.
 -- Idempotente. Não edite à mão: veja o teste do portal para regravar.
 
 DO $$
@@ -134,3 +135,125 @@ BEGIN
         ALTER TABLE publicacao.carga ADD COLUMN revisoes_desde timestamptz;
     END IF;
 END $$;
+
+DO $$
+BEGIN
+    IF to_regclass('publicacao.conjunto') IS NOT NULL
+       AND NOT EXISTS (
+        SELECT 1 FROM pg_attribute a
+        JOIN pg_class c ON c.oid = a.attrelid
+        JOIN pg_namespace ns ON ns.oid = c.relnamespace
+        WHERE ns.nspname = 'publicacao' AND c.relname = 'conjunto'
+          AND a.attname = 'versao' AND NOT a.attisdropped
+    ) THEN
+        ALTER TABLE publicacao.conjunto ADD COLUMN versao integer NOT NULL DEFAULT 1;
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF to_regclass('publicacao.conjunto') IS NOT NULL
+       AND NOT EXISTS (
+        SELECT 1 FROM pg_attribute a
+        JOIN pg_class c ON c.oid = a.attrelid
+        JOIN pg_namespace ns ON ns.oid = c.relnamespace
+        WHERE ns.nspname = 'publicacao' AND c.relname = 'conjunto'
+          AND a.attname = 'campos_editados' AND NOT a.attisdropped
+    ) THEN
+        ALTER TABLE publicacao.conjunto ADD COLUMN campos_editados jsonb NOT NULL DEFAULT '[]'::jsonb;
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF to_regclass('publicacao.conjunto') IS NOT NULL
+       AND NOT EXISTS (
+        SELECT 1 FROM pg_attribute a
+        JOIN pg_class c ON c.oid = a.attrelid
+        JOIN pg_namespace ns ON ns.oid = c.relnamespace
+        WHERE ns.nspname = 'publicacao' AND c.relname = 'conjunto'
+          AND a.attname = 'semente' AND NOT a.attisdropped
+    ) THEN
+        ALTER TABLE publicacao.conjunto ADD COLUMN semente jsonb NOT NULL DEFAULT '{}'::jsonb;
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF to_regclass('publicacao.conjunto') IS NOT NULL
+       AND NOT EXISTS (
+        SELECT 1 FROM pg_attribute a
+        JOIN pg_class c ON c.oid = a.attrelid
+        JOIN pg_namespace ns ON ns.oid = c.relnamespace
+        WHERE ns.nspname = 'publicacao' AND c.relname = 'conjunto'
+          AND a.attname = 'correcoes' AND NOT a.attisdropped
+    ) THEN
+        ALTER TABLE publicacao.conjunto ADD COLUMN correcoes jsonb;
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF to_regclass('publicacao.conjunto') IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM pg_constraint c
+        JOIN pg_class ct ON ct.oid = c.conrelid
+        JOIN pg_namespace n ON n.oid = ct.relnamespace
+        WHERE c.conname = 'ck_publicacao_conjunto_campos_editados' AND n.nspname = 'publicacao'
+          AND ct.relname = 'conjunto'
+    ) THEN
+        EXECUTE 'ALTER TABLE publicacao.conjunto ADD CONSTRAINT ck_publicacao_conjunto_campos_editados CHECK (jsonb_typeof(campos_editados) = ''array'') NOT VALID';
+        EXECUTE 'ALTER TABLE publicacao.conjunto VALIDATE CONSTRAINT ck_publicacao_conjunto_campos_editados';
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF to_regclass('publicacao.conjunto') IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM pg_constraint c
+        JOIN pg_class ct ON ct.oid = c.conrelid
+        JOIN pg_namespace n ON n.oid = ct.relnamespace
+        WHERE c.conname = 'ck_publicacao_conjunto_semente' AND n.nspname = 'publicacao'
+          AND ct.relname = 'conjunto'
+    ) THEN
+        EXECUTE 'ALTER TABLE publicacao.conjunto ADD CONSTRAINT ck_publicacao_conjunto_semente CHECK (jsonb_typeof(semente) = ''object'') NOT VALID';
+        EXECUTE 'ALTER TABLE publicacao.conjunto VALIDATE CONSTRAINT ck_publicacao_conjunto_semente';
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF to_regclass('publicacao.conjunto') IS NOT NULL AND NOT EXISTS (
+        SELECT 1 FROM pg_constraint c
+        JOIN pg_class ct ON ct.oid = c.conrelid
+        JOIN pg_namespace n ON n.oid = ct.relnamespace
+        WHERE c.conname = 'ck_publicacao_conjunto_correcoes' AND n.nspname = 'publicacao'
+          AND ct.relname = 'conjunto'
+    ) THEN
+        EXECUTE 'ALTER TABLE publicacao.conjunto ADD CONSTRAINT ck_publicacao_conjunto_correcoes CHECK (correcoes IS NULL OR jsonb_typeof(correcoes) = ''object'') NOT VALID';
+        EXECUTE 'ALTER TABLE publicacao.conjunto VALIDATE CONSTRAINT ck_publicacao_conjunto_correcoes';
+    END IF;
+END $$;
+
+CREATE TABLE IF NOT EXISTS publicacao.conjunto_revisao (
+    id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    conjunto_id text NOT NULL,
+    versao integer NOT NULL,
+    origem text NOT NULL,
+    autor text NOT NULL DEFAULT '',
+    autenticado_por text,
+    motivo text,
+    campos jsonb NOT NULL DEFAULT '[]'::jsonb,
+    retrato jsonb NOT NULL,
+    criado_em timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT uq_publicacao_conjunto_revisao_versao UNIQUE (conjunto_id, versao),
+    CONSTRAINT ck_publicacao_conjunto_revisao_origem CHECK (origem IN ('semente', 'carregador', 'restrita', 'admin', 'api', 'restauracao', 'adocao')),
+    CONSTRAINT ck_publicacao_conjunto_revisao_campos CHECK (jsonb_typeof(campos) = 'array'),
+    CONSTRAINT ck_publicacao_conjunto_revisao_retrato CHECK (jsonb_typeof(retrato) = 'object')
+);
+
+CREATE TABLE IF NOT EXISTS publicacao.fonte_adapter (
+    fonte text PRIMARY KEY,
+    tipos jsonb NOT NULL DEFAULT '[]'::jsonb,
+    atualizado_em timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT ck_publicacao_fonte_adapter_tipos CHECK (jsonb_typeof(tipos) = 'array')
+);
