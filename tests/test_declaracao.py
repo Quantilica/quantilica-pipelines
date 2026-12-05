@@ -1392,3 +1392,214 @@ def test_termos_da_razao_so_valem_com_razao(campo, valor):
     d = _agregavel()
     d["medida"][0][campo] = valor
     _recusa(d, 'só vale com agregacao = "razao"')
+
+
+# --- atributo `double` e atributo de entidade ----------------------------------------------
+
+
+def _estacao(**extra) -> dict:
+    """Entidade `identificador` (estação) com latitude e altitude como atributos de entidade."""
+    d = minima()
+    d["entidade"] = {"tipo": "identificador", "rotulo": "Estação", "qualifier": "estacao"}
+    d["visao"] = [
+        {
+            "nivel": "ESTACAO",
+            "consulta": "uf.sql",
+            "cabecalhos": ["Código", "Estação"],
+        }
+    ]
+    d["atributo_entidade"] = [
+        {"id": "latitude", "rotulo": "Latitude", "tipo": "double"},
+        {"id": "altitude", "rotulo": "Altitude (m)", "tipo": "double"},
+    ]
+    d.update(extra)
+    return d
+
+
+def test_atributo_double_e_valido_e_vai_ao_espelho():
+    d = minima()
+    d["atributo"] = [{"id": "area", "rotulo": "Área", "tipo": "double"}]
+    obj = validar(d)
+    assert obj.espelho()["atributos"] == [{"id": "area", "rotulo": "Área", "tipo": "double"}]
+    cols = {c.nome: c.familia for c in decl.colunas_esperadas(obj, obj.visoes[0])}
+    assert cols["a_area"] == "double"
+
+
+def test_atributo_double_pede_coluna_double_e_recusa_decimal():
+    d = minima()
+    d["atributo"] = [{"id": "area", "rotulo": "Área", "tipo": "double"}]
+    obj = validar(d)
+    base = [("entidade", "VARCHAR"), ("periodo", "DATE"), ("m_total", "BIGINT")]
+    assert decl.conferir_colunas(obj, obj.visoes[0], [*base, ("a_area", "DOUBLE")]) == []
+    msg = " ".join(
+        decl.conferir_colunas(obj, obj.visoes[0], [*base, ("a_area", "DECIMAL(9,3)")])
+    )
+    assert "'a_area' é DECIMAL(9,3), o contrato pede double" in msg
+
+
+def test_atributo_de_entidade_valido_vai_ao_espelho_depois_dos_atributos():
+    obj = validar(_estacao())
+    assert [a.id for a in obj.atributos_entidade] == ["latitude", "altitude"]
+    espelho = obj.espelho()
+    assert espelho["atributos_entidade"] == [
+        {"id": "latitude", "rotulo": "Latitude", "tipo": "double"},
+        {"id": "altitude", "rotulo": "Altitude (m)", "tipo": "double"},
+    ]
+    chaves = list(espelho)
+    assert chaves.index("atributos_entidade") == chaves.index("atributos") + 1
+
+
+def test_espelho_sem_atributo_de_entidade_nao_traz_a_chave():
+    """Os espelhos existentes (e o hash do carregador) não mudam."""
+    assert "atributos_entidade" not in validar(minima()).espelho()
+    assert "atributos_entidade" not in validar(_estacao(atributo_entidade=[])).espelho()
+
+
+def test_colunas_esperadas_de_atributo_de_entidade_ficam_antes_do_periodo():
+    obj = validar(_estacao())
+    cols = decl.colunas_esperadas(obj, obj.visoes[0])
+    assert [c.nome for c in cols][:5] == [
+        "entidade",
+        "entidade_rotulo",
+        "entidade_latitude",
+        "entidade_altitude",
+        "periodo",
+    ]
+    assert all(c.obrigatoria for c in cols[:4])
+    assert [c.familia for c in cols[2:4]] == ["double", "double"]
+
+
+def test_conferir_colunas_de_atributo_de_entidade():
+    obj = validar(_estacao())
+    v = obj.visoes[0]
+    certo = [
+        ("entidade", "VARCHAR"),
+        ("entidade_rotulo", "VARCHAR"),
+        ("entidade_latitude", "DOUBLE"),
+        ("entidade_altitude", "DOUBLE"),
+        ("periodo", "DATE"),
+        ("m_total", "BIGINT"),
+    ]
+    assert decl.conferir_colunas(obj, v, certo) == []
+    sem = [c for c in certo if c[0] != "entidade_altitude"]
+    assert "falta a coluna 'entidade_altitude' (double)" in " ".join(
+        decl.conferir_colunas(obj, v, sem)
+    )
+    texto = [(n, "VARCHAR" if n == "entidade_latitude" else t) for n, t in certo]
+    assert "'entidade_latitude' é VARCHAR, o contrato pede double" in " ".join(
+        decl.conferir_colunas(obj, v, texto)
+    )
+
+
+@pytest.mark.parametrize("tipo", ["text", "date", "boolean", "integer", "double"])
+def test_atributo_de_entidade_aceita_todos_os_tipos_de_atributo(tipo):
+    d = _estacao(atributo_entidade=[{"id": "x", "rotulo": "X", "tipo": tipo}])
+    assert validar(d).atributos_entidade[0].tipo == tipo
+
+
+ATRIBUTO_ENTIDADE_RUINS = [
+    (
+        "em entidade territorial",
+        lambda d: d.update(entidade={"tipo": "territorio", "rotulo": "T", "qualifier": "geo"}),
+        "só entidade 'identificador' tem atributo de entidade",
+    ),
+    (
+        "tipo inválido",
+        lambda d: d.update(atributo_entidade=[{"id": "x", "rotulo": "X", "tipo": "numeric"}]),
+        "valor 'numeric' inválido",
+    ),
+    (
+        "id repetido",
+        lambda d: d["atributo_entidade"].append(
+            {"id": "latitude", "rotulo": "Outra", "tipo": "double"}
+        ),
+        "atributo de entidade 'latitude' repetido",
+    ),
+    (
+        "id igual a atributo de observação",
+        lambda d: d.update(atributo=[{"id": "latitude", "rotulo": "L", "tipo": "text"}]),
+        "já é um atributo do conjunto",
+    ),
+    (
+        "id igual a dimensão",
+        lambda d: d.update(dimensao=[{"id": "altitude", "rotulo": "A"}]),
+        "já é uma dimensão do conjunto",
+    ),
+    (
+        "id igual a chave alternativa",
+        lambda d: d["entidade"].update(chaves_alternativas=["latitude"]),
+        "já é uma chave alternativa do conjunto",
+    ),
+    (
+        "id rotulo",
+        lambda d: d.update(atributo_entidade=[{"id": "rotulo", "rotulo": "R", "tipo": "text"}]),
+        "'rotulo' é a coluna entidade_rotulo",
+    ),
+    (
+        "id igual ao qualifier",
+        lambda d: d.update(atributo_entidade=[{"id": "estacao", "rotulo": "E", "tipo": "text"}]),
+        "nome reservado do frame ou o qualifier",
+    ),
+    (
+        "id igual a coluna do frame",
+        lambda d: d.update(atributo_entidade=[{"id": "value", "rotulo": "V", "tipo": "text"}]),
+        "nome reservado do frame ou o qualifier",
+    ),
+    (
+        "id fora do padrão",
+        lambda d: d.update(atributo_entidade=[{"id": "Lat", "rotulo": "L", "tipo": "double"}]),
+        "fora do padrão",
+    ),
+    (
+        "sem rótulo",
+        lambda d: d.update(atributo_entidade=[{"id": "x", "tipo": "text"}]),
+        "rotulo",
+    ),
+    (
+        "campo desconhecido",
+        lambda d: d["atributo_entidade"][0].update(unidade="graus"),
+        "campo desconhecido",
+    ),
+    (
+        "mais de dez",
+        lambda d: d.update(
+            atributo_entidade=[
+                {"id": f"a{i}", "rotulo": "A", "tipo": "text"} for i in range(11)
+            ]
+        ),
+        "11 blocos (máximo 10)",
+    ),
+    (
+        "bloco que não é lista",
+        lambda d: d.update(atributo_entidade={"id": "x"}),
+        "esperava uma lista de blocos [[atributo_entidade]]",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    "mutar,esperado",
+    [pytest.param(m, e, id=n) for n, m, e in ATRIBUTO_ENTIDADE_RUINS],
+)
+def test_atributo_de_entidade_ruim_e_recusado(mutar, esperado):
+    d = _estacao()
+    mutar(d)
+    with pytest.raises(decl.DeclaracaoInvalida) as exc:
+        validar(d)
+    assert esperado in str(exc.value), str(exc.value)
+
+
+def test_nota_condicional_nao_aceita_atributo_de_entidade_nem_double():
+    d = _estacao(atributo=[{"id": "area", "rotulo": "Área", "tipo": "double"}])
+    d["nota_condicional"] = [
+        {"texto": "Aviso.", "quando": {"atributo": "latitude", "igual_a": "x"}}
+    ]
+    with pytest.raises(decl.DeclaracaoInvalida) as exc:
+        validar(d)
+    assert "atributo 'latitude' não está declarado" in str(exc.value)
+    d["nota_condicional"] = [
+        {"texto": "Aviso.", "quando": {"atributo": "area", "igual_a": "1"}}
+    ]
+    with pytest.raises(decl.DeclaracaoInvalida) as exc:
+        validar(d)
+    assert "atributo double não serve de alvo de nota condicional" in str(exc.value)

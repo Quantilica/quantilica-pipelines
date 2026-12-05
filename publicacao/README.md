@@ -59,7 +59,7 @@ da semente" no portal traga de volta o valor atual do arquivo, e imprime os camp
 | `[limites]`: `max_linhas_cs`, `max_entidades_painel`, `max_linhas_painel` | administrador |
 | rótulos: `[entidade].rotulo`, `cabecalhos` das visões, `rotulo`, `descricao`, `unidade` e `nota` das medidas, `rotulo` das dimensões e dos atributos | administrador |
 | tabela de correções (`correcoes = "arquivo.csv"`) | administrador; o CSV é a semente, e o valor gravado no banco é o que a consulta usa (mudar uma correção recarrega o conjunto) |
-| consulta, estrutura, `[fonte]`, `[[conferencia]]`, `[guardas]`, `limites.max_linhas_tabela`, `catalogo`, `[[entrada]]` | declaração (regravado a cada carga) |
+| consulta, estrutura (inclusive `[[atributo_entidade]]`), `[fonte]`, `[[conferencia]]`, `[guardas]`, `limites.max_linhas_tabela`, `catalogo`, `[[entrada]]` | declaração (regravado a cada carga) |
 
 A divisão está escrita em um lugar só, `ferramentas/quantilica_publicacao/publicacao_ajustes.py`, que o
 carregador e o portal usam (o portal guarda uma cópia idêntica). Consequências para quem escreve a
@@ -106,7 +106,8 @@ declaração:
 | | `agregacao` | opcional: `soma` (exige `aditiva = true`) ou `razao` (exige `numerador` e `denominador`; não pode ser aditiva) habilita a medida nos níveis de `agregar_em`; sem ela a medida só existe nos níveis das visões |
 | | `numerador`, `denominador`, `escala` | só com `agregacao = "razao"`: ids de duas outras medidas `soma` do conjunto e o fator (padrão `1`; `100` = por cento; `100000` = por 100 mil) |
 | `[[dimensao]]` | `id`, `rotulo`, `valores`, `padrao` | vira coluna `d_<id>` e qualifier (`?tipo_registro=fatal`); sem `valores` a dimensão é aberta |
-| `[[atributo]]` | `id`, `rotulo`, `tipo` | coluna da observação fora da chave (`text`, `date`, `boolean`, `integer`); coluna `a_<id>` |
+| `[[atributo]]` | `id`, `rotulo`, `tipo` | coluna da observação fora da chave (`text`, `date`, `boolean`, `integer`, `double`); coluna `a_<id>` |
+| `[[atributo_entidade]]` | `id`, `rotulo`, `tipo` | só `identificador`: valor descritivo da **entidade**, declarado uma vez por entidade e não repetido por período (por exemplo latitude, longitude e altitude de uma estação); mesmos tipos do `[[atributo]]`; até 10; a consulta o devolve em `entidade_<id>` (ver "Atributo de entidade") |
 | `[[nota_condicional]]` | `texto`, `quando`, `substantivo` | nota que só entra no frame se alguma linha do corte satisfaz `quando` (ver "Notas condicionais") |
 | `[preliminar]` | `ultimos_periodos`, `nota` | (valor inicial) os últimos N períodos carregados ganham a frase "A competência 2026-07 é preliminar: " seguida da `nota`, que é a oração que a completa e termina com ponto ("ainda recebem movimentações fora do prazo e exclusões.") |
 | `[limites]` | `max_linhas_cs`, `max_entidades_painel`, `max_linhas_painel`, `max_linhas_tabela` | padrão 10.000 / 50 / 100.000 / 1.000.000; teto duro 10.000 / 50 / 100.000 / 5.000.000. Os três primeiros são limites de leitura e valem como **valor inicial**; `max_linhas_tabela` é do carregador e fica sempre na declaração |
@@ -264,6 +265,39 @@ ajusta o teto.
 teto = 50000
 ```
 
+## Atributo de entidade
+
+`[[atributo_entidade]]` descreve a entidade e não a observação. Um `[[atributo]]` vira uma coluna
+`a_<id>` da tabela de dados, repetida em cada período de cada entidade; o atributo de entidade fica
+**uma vez por entidade**, no cadastro de entidades do portal, e a consulta só precisa devolvê-lo
+na coluna `entidade_<id>` (a mesma consulta por observação repete o valor em cada linha da entidade).
+
+```toml
+[entidade]
+tipo = "identificador"
+rotulo = "Estação"
+qualifier = "estacao"
+
+[[atributo_entidade]]
+id = "latitude"
+rotulo = "Latitude"
+tipo = "double"
+```
+
+- Só entidade `identificador` (o território vem das dimensões do portal). O `id` é único entre
+  os atributos de entidade, os atributos, as dimensões e as `chaves_alternativas`, e não pode ser
+  `rotulo`, o `qualifier` da entidade nem um nome do frame (`geo_id`, `geo_ibge`, `geo_nome`,
+  `period`, `value`, `entity_id`, `entity_label`, `date`, `tempo`).
+- **Um valor por entidade.** O carregador recolhe o valor de todas as linhas da entidade na visão.
+  Dois valores diferentes e não nulos para a mesma entidade recusam a carga: a consulta é quem
+  escolhe (por exemplo `arg_max(latitude, data)`). `NULL` e texto vazio são ausência; número não
+  finito (`NaN`, infinito) recusa a carga.
+- Não é alvo de `[[nota_condicional]]`, não filtra a consulta e não entra na tabela de dados.
+- O portal serve o valor como uma coluna do frame de `cs:` e de `panel:` (nome = `id`) e lista os
+  atributos em `meta.entity_attributes` da API. Datas saem em texto ISO no corte.
+- O `tipo` `double` do `[[atributo]]` (por observação) e do `[[atributo_entidade]]` pede coluna
+  `DOUBLE`, como a medida `double`; um `DECIMAL` precisa de `CAST(... AS DOUBLE)`.
+
 ## Consultas `.sql`
 
 Uma instrução `SELECT`/`WITH` por arquivo, em DuckDB. O lake entra só por `read_parquet($entrada, ...)`;
@@ -274,9 +308,10 @@ caminho literal, escrita e `;` no meio são recusados. Os nomes de coluna são f
 | `entidade` | texto | sempre; a chave da entidade (sigla da UF, IBGE do município, CNPJ) |
 | `entidade_rotulo` | texto | obrigatória em `identificador`; o nome mais recente da entidade |
 | `entidade_<chave>` | texto | uma por `chaves_alternativas` |
+| `entidade_<id>` | do tipo do atributo | uma por `[[atributo_entidade]]`; o valor se repete nas linhas da entidade |
 | `periodo` | data | sempre; **primeiro dia** do período (`AAAA-MM-01`, `AAAA-01-01`) |
 | `d_<dimensao>` | texto | uma por dimensão |
-| `a_<atributo>` | `text`/`date`/`boolean`/inteiro | uma por atributo |
+| `a_<atributo>` | `text`/`date`/`boolean`/inteiro/`DOUBLE` | uma por atributo |
 | `m_<medida>` | inteiro, `DOUBLE` ou `DECIMAL` | uma por medida; `sum()` do DuckDB devolve `HUGEINT`, aceito para `bigint` |
 
 A chave `(entidade, periodo, dimensões)` não se repete. Medida sem valor é `NULL`.
@@ -323,6 +358,7 @@ em três passos, nesta ordem, e o resultado é sempre o mesmo para o mesmo lake:
 no portal, na mesma transação da troca dos dados: a declaração com os padrões preenchidos,
 o nome de cada tabela gerada e as listas no plural (`visoes`, `medidas`, `dimensoes`,
 `atributos`, `conferencias`), **sem** o layout do lake (`entrada`) e sem o texto das consultas.
+`atributos_entidade` só aparece quando o conjunto declara `[[atributo_entidade]]` (o espelho dos demais não muda).
 O portal valida esse JSON com modelo próprio e tolerante (aceita `schema_versao` N e N−1) e
 guarda o mesmo exemplo numa fixture (`publicacao_exemplo.json`). O arquivo `_exemplo.json` daqui
 é o espelho de `_exemplo/conjunto.toml`; para regravá-lo (e o do portal, igual byte a byte):

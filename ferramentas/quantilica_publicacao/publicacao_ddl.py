@@ -87,6 +87,7 @@ _TIPO_DO_ATRIBUTO: dict[str, TypeEngine[Any]] = {
     "date": Date(),
     "boolean": Boolean(),
     "integer": Integer(),
+    "double": Double(),
 }
 
 

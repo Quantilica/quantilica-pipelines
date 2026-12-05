@@ -69,7 +69,25 @@ FREQUENCIA_DO_TEMPO = {
 ALINHAMENTOS = ("inicio", "fim")
 PADROES_TEMPO = ("ultimo", "ultimo_com_cobertura")
 TIPOS_MEDIDA = ("bigint", "double", "numeric")
-TIPOS_ATRIBUTO = ("text", "date", "boolean", "integer")
+TIPOS_ATRIBUTO = ("text", "date", "boolean", "integer", "double")
+#: Atributo de entidade: o mesmo vocabulário do atributo de observação, no máximo
+#: `MAX_ATRIBUTOS_ENTIDADE` por conjunto.
+MAX_ATRIBUTOS_ENTIDADE = 10
+#: Nomes de coluna do frame que o `id` de um atributo de entidade não pode repetir (as colunas
+#: `geo_*` do corte e `entity_*`/`date` do painel, mais o valor e o qualifier `tempo`).
+NOMES_DO_FRAME = frozenset(
+    {
+        "geo_id",
+        "geo_ibge",
+        "geo_nome",
+        "period",
+        "value",
+        "entity_id",
+        "entity_label",
+        "date",
+        "tempo",
+    }
+)
 
 #: Nota condicional: conjunto pequeno e fechado de operadores e de marcadores.
 #: Acrescentar um item é mudança do formato (com versão do espelho), não um campo avulso.
@@ -253,6 +271,19 @@ class Atributo:
 
 
 @dataclass(frozen=True, slots=True)
+class AtributoEntidade:
+    """Valor descritivo da entidade, declarado uma vez por entidade (não por período).
+
+    A consulta o devolve na coluna `entidade_<id>`; o carregador o grava em
+    `publicacao.entidade.atributos` (jsonb), não na tabela de dados.
+    """
+
+    id: str
+    rotulo: str
+    tipo: str
+
+
+@dataclass(frozen=True, slots=True)
 class Preliminar:
     ultimos_periodos: int
     nota: str
@@ -367,6 +398,7 @@ class Declaracao:
     auditoria: str = ""
     dimensoes: tuple[Dimensao, ...] = ()
     atributos: tuple[Atributo, ...] = ()
+    atributos_entidade: tuple[AtributoEntidade, ...] = ()
     notas: tuple[str, ...] = ()
     notas_condicionais: tuple[NotaCondicional, ...] = ()
     preliminar: Preliminar | None = None
@@ -413,7 +445,7 @@ class Declaracao:
         }
         t = self.tempo
         g = self.guardas
-        return {
+        espelho: dict[str, Any] = {
             "schema_versao": self.schema_versao,
             "id": self.id,
             "fonte_id": self.fonte_id,
@@ -532,6 +564,20 @@ class Declaracao:
                 for c in self.conferencias
             ],
         }
+        if self.atributos_entidade:
+            # só quando declarado (como `dimensoes` da conferência): o espelho, o hash e a
+            # carga dos conjuntos que não usam o recurso não mudam. Vem logo depois de
+            # `atributos`.
+            ordenado: dict[str, Any] = {}
+            for chave, valor in espelho.items():
+                ordenado[chave] = valor
+                if chave == "atributos":
+                    ordenado["atributos_entidade"] = [
+                        {"id": x.id, "rotulo": x.rotulo, "tipo": x.tipo}
+                        for x in self.atributos_entidade
+                    ]
+            espelho = ordenado
+        return espelho
 
 
 def nome_tabela(conjunto_id: str, nivel: str) -> str:
@@ -902,7 +948,7 @@ _RAIZ = (
     "schema_versao id titulo titulo_curto descricao estado catalogo preparo correcoes auditoria "
     "notas "
     "fonte entidade tempo preliminar limites revisoes guardas entrada visao medida dimensao "
-    "atributo nota_condicional conferencia"
+    "atributo atributo_entidade nota_condicional conferencia"
 ).split()
 _RAIZ_OBRIGATORIOS = (
     "schema_versao id titulo descricao estado fonte entidade tempo entrada visao medida"
@@ -988,6 +1034,9 @@ def validar(
         e, _lista_tabelas(e, d, "dimensao"), entidade.qualifier if entidade else ""
     )
     atributos = _validar_atributos(e, _lista_tabelas(e, d, "atributo"))
+    atributos_entidade = _validar_atributos_entidade(
+        e, _lista_tabelas(e, d, "atributo_entidade"), entidade, dimensoes, atributos
+    )
     notas_condicionais = _validar_notas_condicionais(
         e, _lista_tabelas(e, d, "nota_condicional"), atributos, dimensoes
     )
@@ -1103,6 +1152,7 @@ def validar(
         medidas=tuple(medidas),
         dimensoes=tuple(dimensoes),
         atributos=tuple(atributos),
+        atributos_entidade=tuple(atributos_entidade),
         notas=notas,
         notas_condicionais=notas_condicionais,
         preliminar=preliminar,
@@ -1451,6 +1501,71 @@ def _validar_atributos(e: _Erros, blocos: list[Any]) -> list[Atributo]:
     return saida
 
 
+def _validar_atributos_entidade(
+    e: _Erros,
+    blocos: list[Any],
+    entidade: Entidade | None,
+    dimensoes: Sequence[Dimensao],
+    atributos: Sequence[Atributo],
+) -> list[AtributoEntidade]:
+    """`[[atributo_entidade]]`: valor descritivo de cada entidade, declarado uma vez por
+    entidade. Só entidade `identificador` (o território vem de `dim.geo_*`)."""
+    saida: list[AtributoEntidade] = []
+    if not blocos:
+        return saida
+    if entidade is not None and entidade.tipo != "identificador":
+        e.add(
+            "atributo_entidade",
+            "só entidade 'identificador' tem atributo de entidade "
+            "(o território vem de dim.geo_*)",
+        )
+    if len(blocos) > MAX_ATRIBUTOS_ENTIDADE:
+        e.add(
+            "atributo_entidade",
+            f"{len(blocos)} blocos (máximo {MAX_ATRIBUTOS_ENTIDADE})",
+        )
+    ocupados = {
+        **{d.id: "dimensão" for d in dimensoes},
+        **{a.id: "atributo" for a in atributos},
+    }
+    if entidade is not None:
+        ocupados.update({c: "chave alternativa" for c in entidade.chaves_alternativas})
+    vistos: set[str] = set()
+    for i, b in enumerate(blocos):
+        c = f"atributo_entidade[{i}]"
+        t = _tabela(e, b, c, ("id", "rotulo", "tipo"), ("id", "rotulo", "tipo"))
+        if t is None:
+            continue
+        aid = _texto(e, t, "id", c, regex=RE_NOME)
+        if aid in vistos:
+            e.add(f"{c}.id", f"atributo de entidade {aid!r} repetido")
+        vistos.add(aid)
+        if aid == "rotulo":
+            e.add(f"{c}.id", "'rotulo' é a coluna entidade_rotulo; escolha outro nome")
+        if aid in NOMES_DO_FRAME or (
+            entidade is not None and entidade.qualifier and aid == entidade.qualifier
+        ):
+            e.add(
+                f"{c}.id",
+                f"{aid!r} é nome reservado do frame ou o qualifier da entidade; "
+                "escolha outro nome",
+            )
+        if aid in ocupados:
+            e.add(
+                f"{c}.id",
+                f"{aid!r} já é {'um' if ocupados[aid] == 'atributo' else 'uma'} "
+                f"{ocupados[aid]} do conjunto; o id do atributo de entidade é único",
+            )
+        saida.append(
+            AtributoEntidade(
+                aid,
+                _texto(e, t, "rotulo", c, maximo=60),
+                _texto(e, t, "tipo", c, dentre=TIPOS_ATRIBUTO),
+            )
+        )
+    return saida
+
+
 def _valor_da_condicao(
     e: _Erros,
     t: dict[str, Any],
@@ -1491,6 +1606,9 @@ def _valor_da_condicao(
                 f"{v!r} não é MM-DD (dia e mês, sem ano; atributo date só compara dia e mês)",
             )
         return v
+    if tipo_alvo == "double":
+        e.add(campo, "atributo double não serve de alvo de nota condicional")
+        return ""
     if tipo_alvo == "dimensao":
         if valores and v not in valores:
             e.add(
@@ -1879,6 +1997,7 @@ _FAMILIA_DO_ATRIBUTO = {
     "date": "data",
     "boolean": "booleano",
     "integer": "inteiro",
+    "double": "double",
 }
 
 
@@ -1886,8 +2005,10 @@ def colunas_esperadas(decl: Declaracao, visao: Visao) -> list[ColunaEsperada]:
     """Colunas, em ordem, que a consulta da visão devolve.
 
     `entidade`, `entidade_rotulo` (obrigatória só para entidade 'identificador'),
-    `entidade_<chave>` por chave alternativa, `periodo` (data do primeiro dia do período),
-    `d_<dimensão>`, `a_<atributo>` e `m_<medida>`.
+    `entidade_<chave>` por chave alternativa, `entidade_<id>` por atributo de entidade (do
+    tipo do atributo; o valor se repete nas linhas da entidade, o carregador o recolhe uma vez),
+    `periodo` (data do primeiro dia do período), `d_<dimensão>`, `a_<atributo>` e
+    `m_<medida>`.
     """
     cols = [
         ColunaEsperada("entidade", "texto"),
@@ -1898,6 +2019,10 @@ def colunas_esperadas(decl: Declaracao, visao: Visao) -> list[ColunaEsperada]:
     cols += [
         ColunaEsperada(f"entidade_{c}", "texto")
         for c in decl.entidade.chaves_alternativas
+    ]
+    cols += [
+        ColunaEsperada(f"entidade_{a.id}", _FAMILIA_DO_ATRIBUTO[a.tipo])
+        for a in decl.atributos_entidade
     ]
     cols.append(ColunaEsperada("periodo", "data"))
     cols += [ColunaEsperada(f"d_{d.id}", "texto") for d in decl.dimensoes]

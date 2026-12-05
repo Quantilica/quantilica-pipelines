@@ -27,7 +27,7 @@ como dicionário simples.
 | `correcoes` | a tabela de correções (fora do espelho: coluna própria do registro) |
 
 **O que continua só na declaração:** `id`, `fonte` (órgão, licença, atribuição, redistribuição,
-parecer), `catalogo`, `entidade.tipo/qualifier/chaves_alternativas`, as visões (nível, tabela,
+parecer), `catalogo`, `entidade.tipo/qualifier/chaves_alternativas`, `atributos_entidade` (ids, rótulos e tipos), as visões (nível, tabela,
 chave, `agregar_em`), `tempo`, a estrutura das medidas, dimensões e atributos (ids, tipos,
 valores, agregação), `guardas`, `conferencias` e `limites.max_linhas_tabela`. O carregador
 sobrescreve esses campos a cada carga.
