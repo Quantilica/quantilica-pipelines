@@ -416,6 +416,32 @@ def test_criterio_de_entrada_igual_ao_do_espelho_das_declaracoes_reais():
             assert motivos == [], (d.id, motivos)
 
 
+def test_fonte_restrita_no_registro_nao_publica_mesmo_com_declaracao_livre():
+    motivos = ent.criterio_de_entrada(
+        _espelho_publicavel(), {"licenca": "CC BY 4.0", "redistribuicao": "restrita"}
+    )
+    assert any("restrita no registro de fetchers" in m for m in motivos), motivos
+    # `livre` no registro (ou sem o campo) passa
+    assert (
+        ent.criterio_de_entrada(_espelho_publicavel(), {"redistribuicao": "livre"})
+        == []
+    )
+
+
+def test_adapter_a_mao_de_cs_ou_panel_recusa_e_o_de_ts_nao():
+    e = _espelho_publicavel()
+    assert ent.criterio_de_entrada(e, REGISTRO, ["ts"]) == []
+    assert ent.criterio_de_entrada(e, REGISTRO, []) == []
+    assert ent.criterio_de_entrada(e, REGISTRO, None) == []  # não se sabe: não recusa
+    for tipos, dito in (
+        (["cs"], "(cs)"),
+        (["ts", "panel"], "(panel)"),
+        (["cs", "panel"], "(cs, panel)"),
+    ):
+        motivos = ent.criterio_de_entrada(e, REGISTRO, tipos)
+        assert any(f"tem adapter escrito à mão {dito}" in m for m in motivos), motivos
+
+
 def _carga(**kw):
     base = {
         "assinatura": "abc",

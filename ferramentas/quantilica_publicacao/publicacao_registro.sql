@@ -257,3 +257,39 @@ CREATE TABLE IF NOT EXISTS publicacao.fonte_adapter (
     atualizado_em timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT ck_publicacao_fonte_adapter_tipos CHECK (jsonb_typeof(tipos) = 'array')
 );
+
+CREATE OR REPLACE FUNCTION publicacao.exige_escritor_ciente()
+RETURNS trigger LANGUAGE plpgsql AS $corpo$
+DECLARE
+    editado boolean;
+BEGIN
+    IF coalesce(current_setting('publicacao.escritor', true), '') IN ('portal', 'carregador') THEN
+        RETURN NEW;
+    END IF;
+    IF TG_TABLE_NAME = 'conjunto' THEN
+        editado := OLD.campos_editados <> '[]'::jsonb AND (
+            NEW.estado IS DISTINCT FROM OLD.estado
+            OR NEW.titulo IS DISTINCT FROM OLD.titulo
+            OR NEW.titulo_curto IS DISTINCT FROM OLD.titulo_curto
+            OR NEW.descricao IS DISTINCT FROM OLD.descricao
+            OR NEW.declaracao IS DISTINCT FROM OLD.declaracao);
+    ELSE
+        editado := EXISTS (
+            SELECT 1 FROM publicacao.conjunto c
+            WHERE c.id = NEW.conjunto_id AND c.campos_editados <> '[]'::jsonb);
+    END IF;
+    IF editado THEN
+        RAISE EXCEPTION 'publicacao: o administrador do portal editou este conjunto e este carregador e anterior a administracao dos conjuntos (p169): sobrescreveria o que ele mudou. Nada foi gravado; promova o ambiente de coleta com o carregador novo antes de carregar.'
+            USING ERRCODE = '55000';
+    END IF;
+    RETURN NEW;
+END
+$corpo$;
+
+CREATE OR REPLACE TRIGGER tg_publicacao_conjunto_escritor
+    BEFORE UPDATE ON publicacao.conjunto
+    FOR EACH ROW EXECUTE FUNCTION publicacao.exige_escritor_ciente();
+
+CREATE OR REPLACE TRIGGER tg_publicacao_carga_escritor
+    BEFORE INSERT OR UPDATE ON publicacao.carga
+    FOR EACH ROW EXECUTE FUNCTION publicacao.exige_escritor_ciente();

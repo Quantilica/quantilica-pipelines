@@ -35,6 +35,10 @@ TETO_LINHAS_TABELA = 5_000_000
 #: conferência deixa de provar que o número bate com o da fonte.
 TOLERANCIA_MAXIMA_CONFERENCIA = 0.05
 
+#: Tipos de adapter escrito à mão do portal que impedem o leitor genérico de atender a fonte
+#: (cortes `cs` e painéis `panel`; o de séries `ts` não bloqueia).
+TIPOS_DE_ADAPTER_QUE_BLOQUEIAM = ("cs", "panel")
+
 #: Licença sem obra derivada (CC BY-ND e variantes escritas por extenso).
 _RE_SEM_DERIVACAO = re.compile(r"\bND\b|(?i:sem[\s_-]*deriva|no[\s_-]*deriv)")
 
@@ -48,21 +52,27 @@ _RE_DIREITOS_RESERVADOS = re.compile(
 
 
 def criterio_de_entrada(
-    espelho: Mapping[str, Any], registro: Mapping[str, Any] | None
+    espelho: Mapping[str, Any],
+    registro: Mapping[str, Any] | None,
+    adapters: Sequence[str] | None = None,
 ) -> list[str]:
     """Itens que se decidem só com a declaração espelhada e o registro de fetchers.
 
     `espelho` é o dicionário de `Declaracao.espelho()` (o que o banco guarda em
     `publicacao.conjunto.declaracao`); `registro` é a entrada da fonte no registro de
     fetchers (`None`: a fonte não consta, o que recusa, porque sem ela a licença e a
-    redistribuição não se conferem). Devolve um motivo por problema:
+    redistribuição não se conferem). `adapters` são os tipos de adapter escrito à mão que o portal
+    tem para a fonte (`None`: não se sabe, o que não recusa; lista vazia: não tem). Devolve um
+    motivo por problema:
 
     - **D7.2 conferência:** pelo menos uma conferência, cada uma com referência externa e
       tolerância relativa de no máximo 5%;
     - **D7.3 licença:** `orgao`, `licenca` e `atribuicao` preenchidos; `redistribuicao =
-      livre` na declaração; licença sem derivação (CC BY-ND), na declaração ou no registro,
+      livre` na declaração e fonte não `restrita` no registro de fetchers; licença sem derivação (CC BY-ND), na declaração ou no registro,
       exige `parecer_licenca` datado; licença que reserva os direitos não combina com `livre`;
-    - **D7.4 volume:** `max_linhas_tabela` declarado não passa do teto duro.
+    - **D7.4 volume:** `max_linhas_tabela` declarado não passa do teto duro;
+    - **leitor:** a fonte não tem adapter escrito à mão de `cs` ou `panel` (o leitor genérico não
+      atenderia o conjunto, que ficaria inalcançável).
 
     A carga (D7.1) e a conferência da última carga se leem do banco: `motivos_da_carga`.
     """
@@ -92,6 +102,11 @@ def criterio_de_entrada(
             "sem ele a licença e a redistribuição não se conferem"
         )
     licenca_registro = str((registro or {}).get("licenca") or "")
+    if (registro or {}).get("redistribuicao") == "restrita":
+        motivos.append(
+            f"D7.3 licença: a fonte {fonte_id!r} é de redistribuição restrita no registro de "
+            "fetchers; conjunto dela não se publica"
+        )
     redistribuicao = fonte.get("redistribuicao")
     if redistribuicao != "livre":
         motivos.append(
@@ -118,6 +133,12 @@ def criterio_de_entrada(
         motivos.append(
             f"D7.4 volume: limites.max_linhas_tabela = {maximo} "
             f"passa do teto duro de {TETO_LINHAS_TABELA} linhas por tabela"
+        )
+    bloqueiam = [t for t in (adapters or ()) if t in TIPOS_DE_ADAPTER_QUE_BLOQUEIAM]
+    if bloqueiam:
+        motivos.append(
+            f"leitor: a fonte {fonte_id!r} tem adapter escrito à mão ({', '.join(bloqueiam)}); "
+            "o leitor genérico não atende o conjunto e ele ficaria inalcançável"
         )
     return motivos
 

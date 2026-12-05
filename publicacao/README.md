@@ -349,3 +349,6 @@ Moram aqui, ao lado das declarações, para a CI pública validá-las:
 O carregador que grava no portal usa estes arquivos pelo caminho (`QUANTILICA_PIPELINES_DIR`).
 Mudou o `publicacao_ddl.py`, o `publicacao_ajustes.py` ou o `publicacao_entrada.py`: copie para o
 repositório do portal e regrave o `.sql` pelo script do teste de lá; os dois lados falham se divergirem.
+Ordem: **mescle este repositório primeiro** e copie os arquivos para o portal no mesmo dia (o teste
+`tests/test_copias_do_portal.py` daqui confere as cópias quando há um checkout do portal ao lado ou em
+`QUANTILICA_PORTAL_DIR`; sem ele, pula).
