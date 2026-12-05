@@ -12,6 +12,7 @@ notas = [
   "O mês é o da hora em UTC (o INMET publica as horas em UTC), não o do relógio local: as primeiras horas de cada mês no Brasil caem no mês anterior.",
   "Médias e extremos são sobre as horas com valor e a precipitação é a soma das horas com valor; a coluna de horas observadas diz quantas horas a estação tem no mês, e uma estação com poucas horas dá resumo pouco confiável. Mês sem nenhum valor da medida fica sem valor, nunca zero.",
   "O INMET não informa controle de qualidade e o lake não filtra valores atípicos. O número de estações varia muito entre anos (poucas em 2000, perto de 600 desde 2018), e o ano corrente só vai até a data de corte do arquivo.",
+  "Latitude, longitude e altitude são as do cadastro mais recente da estação, as mesmas em todos os meses; a posição de muitas estações muda um pouco entre os anos do arquivo, e a altitude falta em algumas.",
 ]
 
 [fonte]
@@ -26,6 +27,22 @@ url = "https://portal.inmet.gov.br/dadoshistoricos"
 tipo = "identificador"
 rotulo = "Estação"
 qualifier = "estacao"
+
+# Posição da estação: um valor por estação (o do cadastro mais recente), não por mês.
+[[atributo_entidade]]
+id = "latitude"
+rotulo = "Latitude"
+tipo = "double"
+
+[[atributo_entidade]]
+id = "longitude"
+rotulo = "Longitude"
+tipo = "double"
+
+[[atributo_entidade]]
+id = "altitude"
+rotulo = "Altitude (m)"
+tipo = "double"
 
 [[entrada]]
 nome = "bdmep"

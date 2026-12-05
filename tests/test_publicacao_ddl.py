@@ -60,6 +60,30 @@ def test_ddl_de_cada_visao_do_exemplo_tem_as_colunas_do_contrato():
         assert visao["tabela"] in sql
 
 
+def test_ddl_dos_cinco_tipos_de_atributo_e_atributo_de_entidade_fora_da_tabela():
+    """`double` vira `double precision`; o atributo de entidade fica fora da tabela."""
+    espelho = {
+        "id": "teste/x",
+        "visoes": [{"nivel": "CIA", "tabela": "c_teste_x_cia"}],
+        "dimensoes": [],
+        "atributos": [
+            {"id": "a", "tipo": "text"},
+            {"id": "b", "tipo": "date"},
+            {"id": "c", "tipo": "boolean"},
+            {"id": "d", "tipo": "integer"},
+            {"id": "e", "tipo": "double"},
+        ],
+        "atributos_entidade": [{"id": "latitude", "tipo": "double"}],
+        "medidas": [{"id": "m", "tipo": "bigint"}],
+    }
+    sql = " ".join(ddl.sql_criar_tabela(espelho, "CIA"))
+    assert "a_e DOUBLE PRECISION" in sql and "a_a TEXT" in sql and "a_d INTEGER" in sql
+    assert "latitude" not in sql
+    assert ddl.colunas_da_tabela(espelho, "CIA") == [
+        "entidade", "periodo", "a_a", "a_b", "a_c", "a_d", "a_e", "m_m",
+    ]  # fmt: skip
+
+
 def test_registro_de_referencia_declara_as_quatro_tabelas():
     sql = (FERRAMENTAS / "publicacao_registro.sql").read_text(encoding="utf-8")
     for tabela in ("conjunto", "medida", "entidade", "carga"):

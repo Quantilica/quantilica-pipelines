@@ -338,25 +338,29 @@ def montar_inmet(lake: Path) -> None:
     Duas estações; a hora 00:00 UTC de 1º de janeiro (que no fuso do Brasil é o mês anterior) e
     a de 23:00 UTC de 31 de janeiro; o nome da estação que muda (vale o mais recente, com espaço
     à direita); medidas ausentes (nulas); e um mês em que a precipitação nunca foi medida.
+    Latitude, longitude e altitude vêm em toda linha, como no lake: a A001 muda de posição
+    (vale a linha mais recente) e a A701 perde a altitude na última linha (vale a última que a
+    tem).
     """
     destino = lake / "inmet/bdmep/ano=2023/inmet-bdmep_2023.parquet"
     destino.parent.mkdir(parents=True, exist_ok=True)
-    # hora UTC, estação, nome, UF, região, precip, t_ar, t_max, t_min, umid, vento
+    # hora UTC, estação, nome, UF, região, precip, t_ar, t_max, t_min, umid, vento, lat, lon, alt
     linhas = [
-        ("2023-01-01 00:00:00+00", "A001", "BRASILIA ANTIGA", "DF", "CO", 1.0, 20.0, 21.0, 19.0, 80.0, 1.0),
-        ("2023-01-15 12:00:00+00", "A001", "BRASILIA ", "DF", "CO", 2.5, 24.0, 28.0, 18.0, 70.0, 3.0),
-        ("2023-01-31 23:00:00+00", "A001", "BRASILIA ", "DF", "CO", None, 30.0, 31.0, 22.0, None, 2.0),
-        ("2023-02-10 12:00:00+00", "A001", "BRASILIA ", "DF", "CO", 0.0, 25.0, 26.0, 24.0, 60.0, None),
-        ("2023-01-02 03:00:00+00", "A701", "SAO PAULO - MIRANTE", "SP", "SE", None, 18.0, 19.0, 17.0, 90.0, 5.0),
-        ("2023-01-02 04:00:00+00", "A701", "SAO PAULO - MIRANTE", "SP", "SE", None, 22.0, 23.0, 16.0, 70.0, 7.0),
+        ("2023-01-01 00:00:00+00", "A001", "BRASILIA ANTIGA", "DF", "CO", 1.0, 20.0, 21.0, 19.0, 80.0, 1.0, -15.70, -47.90, 1150.0),
+        ("2023-01-15 12:00:00+00", "A001", "BRASILIA ", "DF", "CO", 2.5, 24.0, 28.0, 18.0, 70.0, 3.0, -15.78, -47.92, 1160.0),
+        ("2023-01-31 23:00:00+00", "A001", "BRASILIA ", "DF", "CO", None, 30.0, 31.0, 22.0, None, 2.0, -15.78, -47.92, 1160.0),
+        ("2023-02-10 12:00:00+00", "A001", "BRASILIA ", "DF", "CO", 0.0, 25.0, 26.0, 24.0, 60.0, None, -15.79, -47.93, 1161.5),
+        ("2023-01-02 03:00:00+00", "A701", "SAO PAULO - MIRANTE", "SP", "SE", None, 18.0, 19.0, 17.0, 90.0, 5.0, -23.49, -46.62, 785.64),
+        ("2023-01-02 04:00:00+00", "A701", "SAO PAULO - MIRANTE", "SP", "SE", None, 22.0, 23.0, 16.0, 70.0, 7.0, -23.49, -46.62, None),
     ]  # fmt: skip
     con = duckdb.connect()
     con.execute(
         "CREATE TABLE t (data_hora TIMESTAMPTZ, codigo_wmo VARCHAR, estacao VARCHAR, "
         "uf VARCHAR, regiao VARCHAR, precipitacao DOUBLE, temperatura_ar DOUBLE, "
         "temperatura_maxima DOUBLE, temperatura_minima DOUBLE, "
-        "umidade_relativa DOUBLE, vento_velocidade DOUBLE)"
+        "umidade_relativa DOUBLE, vento_velocidade DOUBLE, "
+        "latitude DOUBLE, longitude DOUBLE, altitude DOUBLE)"
     )
-    con.executemany("INSERT INTO t VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", linhas)
+    con.executemany("INSERT INTO t VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", linhas)
     con.execute("COPY t TO '" + str(destino).replace("'", "''") + "' (FORMAT parquet)")
     con.close()

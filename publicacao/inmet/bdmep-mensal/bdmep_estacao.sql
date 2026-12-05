@@ -6,6 +6,11 @@
 -- nenhuma hora com valor é NULL, nunca zero. `horas_observadas` conta as linhas do lake da
 -- estação no mês (o lake já descarta a hora em que todas as medidas faltam), para o leitor
 -- avaliar a cobertura. O nome, a UF e a região são os da linha mais recente da estação.
+-- Latitude, longitude e altitude são atributos da ESTAÇÃO (`entidade_*`), um valor por estação, e
+-- não da observação: o cadastro do INMET muda ao longo dos anos (a posição de 564 das 704
+-- estações varia entre os arquivos, em geral na quarta casa decimal, e algumas foram deslocadas),
+-- então o valor é o da linha mais recente que o tem, nunca um por ano. A altitude falta em
+-- algumas estações (nulo, não zero).
 WITH mensal AS (
     SELECT trim(codigo_wmo) AS entidade,
            CAST(date_trunc('month', data_hora AT TIME ZONE 'UTC') AS DATE) AS periodo,
@@ -13,6 +18,12 @@ WITH mensal AS (
            arg_max(trim(uf), data_hora) AS uf,
            arg_max(trim(regiao), data_hora) AS regiao,
            max(data_hora) AS ultima,
+           arg_max(latitude, data_hora) FILTER (WHERE latitude IS NOT NULL) AS latitude,
+           max(data_hora) FILTER (WHERE latitude IS NOT NULL) AS latitude_em,
+           arg_max(longitude, data_hora) FILTER (WHERE longitude IS NOT NULL) AS longitude,
+           max(data_hora) FILTER (WHERE longitude IS NOT NULL) AS longitude_em,
+           arg_max(altitude, data_hora) FILTER (WHERE altitude IS NOT NULL) AS altitude,
+           max(data_hora) FILTER (WHERE altitude IS NOT NULL) AS altitude_em,
            CAST(count(*) AS BIGINT) AS horas,
            sum(precipitacao) AS precipitacao,
            avg(temperatura_ar) AS temperatura_media,
@@ -26,6 +37,9 @@ WITH mensal AS (
 )
 SELECT entidade,
        arg_max(nome, ultima) OVER (PARTITION BY entidade) AS entidade_rotulo,
+       CAST(arg_max(latitude, latitude_em) OVER (PARTITION BY entidade) AS DOUBLE) AS entidade_latitude,
+       CAST(arg_max(longitude, longitude_em) OVER (PARTITION BY entidade) AS DOUBLE) AS entidade_longitude,
+       CAST(arg_max(altitude, altitude_em) OVER (PARTITION BY entidade) AS DOUBLE) AS entidade_altitude,
        periodo,
        uf AS a_uf,
        regiao AS a_regiao,

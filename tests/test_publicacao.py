@@ -578,12 +578,36 @@ def test_inmet_nome_e_o_mais_recente_sem_espaco_e_igual_em_todo_mes(lake):
     assert {r[1] for r in linhas if r[0] == "A701"} == {"SAO PAULO - MIRANTE"}
 
 
+def test_inmet_posicao_da_estacao_e_a_do_cadastro_mais_recente_igual_em_todo_mes(lake):
+    """Latitude, longitude e altitude são da estação: um valor, o da linha mais recente que o tem."""
+    _, _, linhas, por = _inmet(lake)
+    valores = {}
+    for (e, _), (r, i) in por.items():
+        v = (r[i["entidade_latitude"]], r[i["entidade_longitude"]], r[i["entidade_altitude"]])
+        assert valores.setdefault(e, v) == v  # igual em todos os meses da estação
+    assert valores["A001"] == (-15.79, -47.93, 1161.5)  # a posição mudou: vale a mais recente
+    # a última linha da A701 não tem altitude: vale a última que tem, nunca nulo nem zero
+    assert valores["A701"] == (-23.49, -46.62, 785.64)
+    assert len(linhas) == 3
+
+
+def test_inmet_contrato_de_colunas_traz_a_posicao_da_estacao(lake):
+    d, cols, _, _ = _inmet(lake)
+    assert dec.conferir_colunas(d, d.visoes[0], cols) == []
+    assert {"entidade_latitude", "entidade_longitude", "entidade_altitude"} <= {c for c, _ in cols}
+
+
 def test_inmet_declara_estacao_atributos_licenca_e_guardas():
     d = carregar(INMET_TOML)
     assert d.estado == "rascunho"
     assert d.entidade.tipo == "identificador" and d.entidade.qualifier == "estacao"
     assert [v.nivel for v in d.visoes] == ["ESTACAO"]
     assert {a.id for a in d.atributos} == {"uf", "regiao"}
+    assert [(a.id, a.tipo) for a in d.atributos_entidade] == [
+        ("latitude", "double"),
+        ("longitude", "double"),
+        ("altitude", "double"),
+    ]
     assert d.fonte.licenca.startswith("Sem licença declarada") and d.fonte.redistribuicao == "livre"
     assert "portal.inmet.gov.br" in d.fonte.atribuicao
     assert d.guardas.periodo_inicial == "2000-05" and d.guardas.periodos_continuos
@@ -727,7 +751,10 @@ def test_todos_os_espelhos_tem_as_mesmas_chaves():
     ouro = json.loads((PUBLICACAO / "_exemplo.json").read_text(encoding="utf-8"))
     for c in TODAS:
         e = carregar(c).espelho()
-        assert set(e) == set(ouro), c
+        # `atributos_entidade` só existe quando o conjunto o declara (o espelho dos demais, e o
+        # hash que o carregador compara, não mudam); as outras chaves são sempre as mesmas
+        assert set(e) - {"atributos_entidade"} == set(ouro), c
+        assert ("atributos_entidade" in e) == bool(carregar(c).atributos_entidade), c
         assert set(e["fonte"]) == set(ouro["fonte"])
         assert set(e["tempo"]) == set(ouro["tempo"])
         assert set(e["guardas"]) == set(ouro["guardas"])
