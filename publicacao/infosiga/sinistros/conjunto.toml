@@ -1,0 +1,122 @@
+# Sinistros de trânsito do estado de São Paulo (Infosiga.SP, Detran-SP): contagens por município e mês.
+# Formato: publicacao/README.md. O validador é ferramentas/quantilica_publicacao/declaracao.py.
+
+schema_versao = 1
+id = "infosiga/sinistros"
+titulo = "Sinistros de trânsito de São Paulo por município e mês (Infosiga.SP)"
+titulo_curto = "Infosiga"
+descricao = "Sinistros de trânsito do estado de São Paulo e suas vítimas (fatais, graves e leves), por município e mês do sinistro, de 2015 em diante, por tipo de registro (sinistro fatal, não fatal e notificação). Só contagens: o conjunto não traz logradouro, coordenada nem dado de pessoas."
+estado = "rascunho"
+catalogo = "infosiga/sinistros"
+preparo = "sinistros_base.sql"
+notas = [
+  "Contagens por município e mês da data do sinistro, de 2015-01 em diante (os 11 sinistros de 21 a 31/12/2014 ficam de fora, mês incompleto). Município sem registro num mês aparece com zero.",
+  "Até 2018-12 a fonte só traz sinistros fatais: as séries de sinistros não fatais e de notificações começam em 2019-01, e o total de todos os tipos muda de composição entre 2018 e 2019, não de tamanho do fenômeno.",
+  "Vítimas fatais são as pessoas com lesão fatal no local ou em até 30 dias do sinistro; a fonte atualiza a contagem quando a vítima falece depois ou chega novo boletim de ocorrência. A fonte também reclassifica municípios e remove registros de meses antigos: números de meses já publicados podem mudar.",
+]
+
+[fonte]
+orgao = "Departamento Estadual de Trânsito de São Paulo (Detran-SP), Infosiga.SP"
+licenca = "Sem licença declarada; dados públicos pela Lei 12.527/2011 (LAI) e Decreto 8.777/2016"
+atribuicao = "Fonte: Departamento Estadual de Trânsito de São Paulo (Detran-SP), Infosiga.SP (https://infosiga.detran.sp.gov.br/). Dado público agregado pelo Quantilica por município e mês: contagens de sinistros e de vítimas, sem logradouro nem coordenada."
+redistribuicao = "livre"
+url = "https://infosiga.detran.sp.gov.br/"
+
+[entidade]
+tipo = "territorio"
+rotulo = "Município"
+qualifier = "geo"
+
+[[entrada]]
+nome = "sinistros"
+glob = "infosiga/sinistros/ano=*/*.parquet"
+
+# O Infosiga traz o código IBGE de 7 dígitos (os 645 municípios de SP conferem com a malha do mapa).
+[[visao]]
+nivel = "MUN"
+chave = "ibge7"
+consulta = "sinistros_mun.sql"
+descartes = "sinistros_mun_descartes.sql"
+cabecalhos = ["Código IBGE", "Município"]
+agregar_em = ["MICRO", "MESO", "RGI", "RGINT"]
+
+[tempo]
+tipo = "mes"
+frequencia = "monthly"
+alinhamento_painel = "inicio"
+padrao = "ultimo"
+
+[[medida]]
+id = "sinistros"
+rotulo = "Sinistros de trânsito"
+unidade = "sinistros"
+tipo = "bigint"
+aditiva = true
+agregacao = "soma"
+descricao = "Número de sinistros de trânsito registrados no município no mês, do tipo de registro escolhido."
+
+[[medida]]
+id = "obitos"
+rotulo = "Vítimas fatais"
+unidade = "pessoas"
+tipo = "bigint"
+aditiva = true
+agregacao = "soma"
+descricao = "Pessoas com lesão fatal (no local ou em até 30 dias) nos sinistros do município no mês."
+
+[[medida]]
+id = "feridos_graves"
+rotulo = "Vítimas com lesão grave"
+unidade = "pessoas"
+tipo = "bigint"
+aditiva = true
+agregacao = "soma"
+descricao = "Pessoas com lesão classificada como grave nos sinistros do município no mês."
+
+[[medida]]
+id = "feridos_leves"
+rotulo = "Vítimas com lesão leve"
+unidade = "pessoas"
+tipo = "bigint"
+aditiva = true
+agregacao = "soma"
+descricao = "Pessoas com lesão classificada como leve nos sinistros do município no mês."
+
+[[dimensao]]
+id = "tipo_registro"
+rotulo = "Tipo de registro"
+valores = ["fatal", "nao_fatal", "notificacao"]
+padrao = "fatal"
+
+[[nota_condicional]]
+texto = "Sinistros não fatais e notificações só constam na fonte desde 2019-01; antes disso a série deste tipo fica vazia."
+quando = { dimensao = "tipo_registro", diferente_de = "fatal" }
+
+[preliminar]
+ultimos_periodos = 2
+nota = "ainda recebem boletins de ocorrência e mortes confirmadas em até 30 dias, e os números costumam subir."
+
+[guardas]
+queda_maxima_linhas = 0.10
+periodos_nao_somem = true
+periodos_continuos = true
+periodo_inicial = "2015-01"
+# todo município de SP em todo mês (a grade é completa, com zeros)
+cobertura_minima_entidades = 645
+queda_maxima_entidades_por_periodo = 0.05
+# Entre duas versões da fonte, 18 dias uma da outra, os totais mensais do estado mudaram até 0,15%
+# (sinistros), 0,4% (leves) e 1,9% (graves). Vítimas fatais ficam de fora: mudaram 7,2% em
+# 2015-01 (a fonte removeu 36 sinistros fatais antigos) e 6,3% no último mês, que ainda recebe
+# registros; com ~500 mortes por mês, o total delas varia mais do que as outras contagens.
+revisao_maxima_total = 0.03
+revisao_medidas = ["sinistros", "feridos_graves", "feridos_leves"]
+
+# Valor do lake; a fonte divulgou 415 mortes no estado em maio de 2023 (ver a referência).
+[[conferencia]]
+nivel = "MUN"
+medida = "obitos"
+periodo = "2023-05"
+dimensoes = { tipo_registro = "fatal" }
+valor = 412
+tolerancia_relativa = 0.02
+referencia = "Infosiga.SP (Detran-SP), vítimas fatais no estado em maio de 2023: 415, na divulgação de 13/07/2023 (https://www.portaldotransito.com.br/noticias/fiscalizacao-e-legislacao/estatisticas/sp-estado-registrou-reducao-de-11-em-mortes-no-transito-em-maio/). O lake traz 412 hoje (-0,7%): a fonte revisou o mês depois da divulgação."

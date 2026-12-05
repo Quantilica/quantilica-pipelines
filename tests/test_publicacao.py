@@ -94,7 +94,7 @@ def test_linha_de_comando_valida_o_catalogo_inteiro(capsys):
     assert dec.main(args) == 0
     saida = capsys.readouterr().out
     assert "ok  pdet/caged" in saida and "ok  cvm/dfp" in saida
-    assert "ok  ons/carga-mensal" in saida
+    assert "ok  ons/carga-mensal" in saida and "ok  infosiga/sinistros" in saida
     assert "exemplo" not in saida
     assert dec.main([str(EXEMPLO)]) == 0
 
@@ -104,6 +104,7 @@ def test_o_catalogo_tem_caged_e_dfp():
         "pdet/caged",
         "cvm/dfp",
         "ons/carga-mensal",
+        "infosiga/sinistros",
     }
 
 
@@ -181,6 +182,7 @@ def lake(tmp_path: Path) -> Path:
     lake_mod.montar_caged(raiz)
     lake_mod.montar_dfp(raiz)
     lake_mod.montar_ons_carga(raiz)
+    lake_mod.montar_infosiga(raiz)
     lake_mod.montar_exemplo(raiz)
     return raiz
 
@@ -382,6 +384,126 @@ def test_ons_carga_declara_licenca_entidade_guardas_e_conferencias():
     soma = next(c for c in d.conferencias if not c.entidade)
     se = next(c for c in d.conferencias if c.entidade == "SE")
     assert se.valor < soma.valor < 100_000  # um subsistema cabe dentro do SIN
+
+
+# --- Infosiga, sinistros por município e mês ----------------------------------------
+
+INFOSIGA_TOML = PUBLICACAO / "infosiga" / "sinistros" / "conjunto.toml"
+SP, CAMP, ADAM = "3550308", "3509502", "3500105"
+
+
+def _infosiga(lake):
+    d, saida = rodar(INFOSIGA_TOML, lake)
+    cols, linhas = saida["MUN"]
+    i = {c: k for k, (c, _) in enumerate(cols)}
+    por = {
+        (r[i["entidade"]], r[i["periodo"]], r[i["d_tipo_registro"]]): {
+            m: r[i["m_" + m]] for m in ("sinistros", "obitos", "feridos_graves", "feridos_leves")
+        }
+        for r in linhas
+    }
+    return d, saida, cols, linhas, por
+
+
+def test_infosiga_conta_por_municipio_mes_e_tipo(lake):
+    _, _, _, _, por = _infosiga(lake)
+    assert por[(SP, D(2018, 12, 1), "fatal")] == {
+        "sinistros": 1, "obitos": 1, "feridos_graves": 1, "feridos_leves": 0,
+    }  # fmt: skip
+    # contagem nula na fonte é zero; os dois sinistros fatais de Campinas somam 1 + 1 e 2 mortes
+    assert por[(CAMP, D(2019, 2, 1), "fatal")] == {
+        "sinistros": 2, "obitos": 2, "feridos_graves": 0, "feridos_leves": 1,
+    }  # fmt: skip
+    assert por[(SP, D(2019, 1, 1), "nao_fatal")] == {
+        "sinistros": 1, "obitos": 0, "feridos_graves": 1, "feridos_leves": 2,
+    }  # fmt: skip
+    assert por[(SP, D(2019, 2, 1), "nao_fatal")] == {
+        "sinistros": 1, "obitos": 0, "feridos_graves": 2, "feridos_leves": 1,
+    }  # fmt: skip
+    assert por[(CAMP, D(2019, 2, 1), "notificacao")]["sinistros"] == 1
+    assert all(
+        isinstance(v, int) for medidas in por.values() for v in medidas.values()
+    )
+
+
+def test_infosiga_grade_tem_zero_e_so_comeca_no_primeiro_mes_do_tipo(lake):
+    _, _, _, linhas, por = _infosiga(lake)
+    # município sem registro no mês é zero (não falta), em todo município que aparece
+    assert por[(ADAM, D(2018, 12, 1), "fatal")]["sinistros"] == 0
+    assert por[(ADAM, D(2019, 1, 1), "nao_fatal")]["sinistros"] == 0
+    assert por[(SP, D(2019, 2, 1), "notificacao")]["sinistros"] == 0
+    # fatal desde 2018-12 (o de 2014-12 fica de fora), não fatal desde 2019-01, notificação desde 2019-02
+    inicio = {
+        tipo: min(p for (_, p, t) in por if t == tipo)
+        for tipo in ("fatal", "nao_fatal", "notificacao")
+    }
+    assert inicio == {
+        "fatal": D(2018, 12, 1),
+        "nao_fatal": D(2019, 1, 1),
+        "notificacao": D(2019, 2, 1),
+    }
+    # 3 municípios x (3 meses fatais + 2 não fatais + 1 notificação)
+    assert len(linhas) == 3 * (3 + 2 + 1)
+    assert {e for (e, _, _) in por} == {SP, CAMP, ADAM}
+    assert all(len(e) == 7 and e.startswith("35") for (e, _, _) in por)
+    assert all(p.day == 1 for (_, p, _) in por)
+
+
+def test_infosiga_total_da_visao_e_o_do_lake_menos_os_descartes(lake):
+    _, saida, _, _, por = _infosiga(lake)
+    assert sum(v["sinistros"] for v in por.values()) == 8 - 1  # 12 linhas: 1 de 2014 e 4 descartadas
+    assert sum(v["obitos"] for v in por.values()) == 1 + 2
+    desc = {r[0]: r[1:] for r in saida["MUN#"][1]}
+    # (sinistros, obitos, feridos graves, feridos leves)
+    assert desc == {
+        "antes_de_2015": (1, 1, 0, 0),
+        "sem_municipio": (2, 1, 1, 0),  # outra UF e código sem 7 dígitos
+        "sem_data": (1, 0, 0, 4),
+        "tipo_desconhecido": (1, 1, 0, 0),
+    }
+
+
+def test_infosiga_nao_leva_logradouro_nem_coordenada_nem_id(lake):
+    _, _, cols, _, _ = _infosiga(lake)
+    nomes = {c for c, _ in cols}
+    assert nomes == {
+        "entidade", "periodo", "d_tipo_registro", "m_sinistros", "m_obitos",
+        "m_feridos_graves", "m_feridos_leves",
+    }  # fmt: skip
+    # nem a SQL cita as colunas de local ou de pessoa do lake
+    pasta = INFOSIGA_TOML.parent
+    for sql in pasta.glob("*.sql"):
+        texto = sql.read_text(encoding="utf-8").lower()
+        # o cabeçalho diz que não sai; só importa o código
+        codigo = "\n".join(l for l in texto.splitlines() if not l.lstrip().startswith("--"))
+        for proibida in ("logradouro", "latitude", "longitude", "id_sinistro", "numero_logradouro", "hora_sinistro"):
+            assert proibida not in codigo, f"{sql.name} usa {proibida}"
+
+
+def test_infosiga_declara_licenca_territorio_dimensao_guardas_e_conferencia():
+    d = carregar(INFOSIGA_TOML)
+    assert d.estado == "rascunho"
+    # a fonte não declara licença: o registro de fetchers e a declaração dizem a mesma coisa
+    assert d.fonte.licenca.startswith("Sem licença declarada")
+    assert "12.527/2011" in d.fonte.licenca and d.fonte.redistribuicao == "livre"
+    assert "infosiga.detran.sp.gov.br" in d.fonte.atribuicao
+    assert d.entidade.tipo == "territorio" and d.entidade.qualifier == "geo"
+    # o Infosiga traz o IBGE de 7 dígitos
+    assert [(v.nivel, v.chave) for v in d.visoes] == [("MUN", "ibge7")]
+    assert [m.id for m in d.medidas] == ["sinistros", "obitos", "feridos_graves", "feridos_leves"]
+    assert all(m.aditiva for m in d.medidas)
+    (dim,) = d.dimensoes
+    assert dim.id == "tipo_registro" and dim.padrao == "fatal"
+    assert set(dim.valores) == {"fatal", "nao_fatal", "notificacao"}
+    # a grade é completa: os 645 municípios de SP em todo mês desde 2015-01
+    assert d.guardas.cobertura_minima_entidades == 645
+    assert d.guardas.periodo_inicial == "2015-01" and d.guardas.periodos_continuos
+    # as vítimas fatais mudam mais que as outras contagens entre versões da fonte (medido)
+    assert "obitos" not in d.guardas.revisao_medidas
+    (c,) = d.conferencias
+    assert (c.nivel, c.medida, c.periodo) == ("MUN", "obitos", "2023-05")
+    assert dict(c.dimensoes) == {"tipo_registro": "fatal"} and c.entidade == ""
+    assert "portaldotransito.com.br" in c.referencia
 
 
 # --- cópias divergentes da DFP: moda, tabela de correções e auditoria ----------------
