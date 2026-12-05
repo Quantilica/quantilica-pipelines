@@ -95,6 +95,7 @@ def test_linha_de_comando_valida_o_catalogo_inteiro(capsys):
     saida = capsys.readouterr().out
     assert "ok  pdet/caged" in saida and "ok  cvm/dfp" in saida
     assert "ok  ons/carga-mensal" in saida and "ok  infosiga/sinistros" in saida
+    assert "ok  inmet/bdmep-mensal" in saida
     assert "exemplo" not in saida
     assert dec.main([str(EXEMPLO)]) == 0
 
@@ -105,6 +106,7 @@ def test_o_catalogo_tem_caged_e_dfp():
         "cvm/dfp",
         "ons/carga-mensal",
         "infosiga/sinistros",
+        "inmet/bdmep-mensal",
     }
 
 
@@ -183,6 +185,7 @@ def lake(tmp_path: Path) -> Path:
     lake_mod.montar_dfp(raiz)
     lake_mod.montar_ons_carga(raiz)
     lake_mod.montar_infosiga(raiz)
+    lake_mod.montar_inmet(raiz)
     lake_mod.montar_exemplo(raiz)
     return raiz
 
@@ -506,6 +509,85 @@ def test_infosiga_declara_licenca_territorio_dimensao_guardas_e_conferencia():
     assert (c.nivel, c.medida, c.periodo) == ("MUN", "obitos", "2023-05")
     assert dict(c.dimensoes) == {"tipo_registro": "fatal"} and c.entidade == ""
     assert "portaldotransito.com.br" in c.referencia
+
+
+# --- INMET, clima por estação e mês --------------------------------------------------
+
+INMET_TOML = PUBLICACAO / "inmet" / "bdmep-mensal" / "conjunto.toml"
+
+
+def _inmet(lake, fuso: str | None = None):
+    """A visão `ESTACAO`; `fuso` muda o fuso da sessão do DuckDB (não pode mudar o resultado)."""
+    d = carregar(INMET_TOML)
+    sqls = cons.ler_sqls(INMET_TOML.parent, d)
+    con = duckdb.connect()
+    try:
+        if fuso:
+            con.execute(f"SET TimeZone='{fuso}'")
+        cons.preparar(con, d, sqls, lake)
+        cols, linhas = cons.executar_visao(con, d, d.visoes[0], sqls, lake)
+    finally:
+        con.close()
+    i = {c: k for k, (c, _) in enumerate(cols)}
+    return d, cols, linhas, {(r[i["entidade"]], r[i["periodo"]]): (r, i) for r in linhas}
+
+
+def test_inmet_resume_a_hora_em_medias_somas_e_extremos(lake):
+    _, _, linhas, por = _inmet(lake)
+    assert {(e, p) for (e, p) in por} == {
+        ("A001", D(2023, 1, 1)),
+        ("A001", D(2023, 2, 1)),
+        ("A701", D(2023, 1, 1)),
+    }
+    r, i = por[("A001", D(2023, 1, 1))]
+    assert r[i["m_horas_observadas"]] == 3
+    assert r[i["m_precipitacao"]] == 3.5  # soma das horas com valor (a nula fica de fora)
+    assert r[i["m_temperatura_media"]] == pytest.approx((20 + 24 + 30) / 3)
+    assert r[i["m_temperatura_maxima"]] == 31.0 and r[i["m_temperatura_minima"]] == 18.0
+    assert r[i["m_umidade_media"]] == 75.0  # média das duas horas com valor
+    assert r[i["m_vento_velocidade_media"]] == pytest.approx(2.0)
+    assert (r[i["a_uf"]], r[i["a_regiao"]]) == ("DF", "CO")
+    r, i = por[("A001", D(2023, 2, 1))]
+    assert r[i["m_precipitacao"]] == 0.0  # zero medido é zero
+    assert r[i["m_vento_velocidade_media"]] is None  # nenhuma hora com valor: nulo, nunca zero
+    assert all(isinstance(x[1], dt.date) and x[1].day == 1 for x in [(0, p) for _, p in por])
+    assert len(linhas) == 3
+
+
+def test_inmet_nunca_inventa_zero_para_medida_nao_observada(lake):
+    _, _, _, por = _inmet(lake)
+    r, i = por[("A701", D(2023, 1, 1))]
+    assert r[i["m_horas_observadas"]] == 2
+    assert r[i["m_precipitacao"]] is None  # a estação nunca mediu chuva no mês
+    assert r[i["m_temperatura_media"]] == 20.0
+
+
+@pytest.mark.parametrize("fuso", [None, "America/Sao_Paulo", "Asia/Tokyo"])
+def test_inmet_mes_e_o_da_hora_utc_em_qualquer_fuso_da_sessao(lake, fuso):
+    """A hora 00:00 UTC de 1º/jan é janeiro; no fuso do Brasil seria 31/dez (mês anterior)."""
+    _, _, _, por = _inmet(lake, fuso)
+    assert ("A001", D(2022, 12, 1)) not in por and ("A001", D(2023, 1, 1)) in por
+    assert por[("A001", D(2023, 1, 1))][0][por[("A001", D(2023, 1, 1))][1]["m_horas_observadas"]] == 3
+
+
+def test_inmet_nome_e_o_mais_recente_sem_espaco_e_igual_em_todo_mes(lake):
+    _, _, linhas, por = _inmet(lake)
+    for (e, _), (r, i) in por.items():
+        if e == "A001":
+            assert r[i["entidade_rotulo"]] == "BRASILIA"
+    assert {r[1] for r in linhas if r[0] == "A701"} == {"SAO PAULO - MIRANTE"}
+
+
+def test_inmet_declara_estacao_atributos_licenca_e_guardas():
+    d = carregar(INMET_TOML)
+    assert d.estado == "rascunho"
+    assert d.entidade.tipo == "identificador" and d.entidade.qualifier == "estacao"
+    assert [v.nivel for v in d.visoes] == ["ESTACAO"]
+    assert {a.id for a in d.atributos} == {"uf", "regiao"}
+    assert d.fonte.licenca.startswith("Sem licença declarada") and d.fonte.redistribuicao == "livre"
+    assert "portal.inmet.gov.br" in d.fonte.atribuicao
+    assert d.guardas.periodo_inicial == "2000-05" and d.guardas.periodos_continuos
+    assert d.preliminar and d.preliminar.ultimos_periodos == 1
 
 
 # --- cópias divergentes da DFP: moda, tabela de correções e auditoria ----------------

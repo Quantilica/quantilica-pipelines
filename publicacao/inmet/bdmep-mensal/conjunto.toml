@@ -1,0 +1,141 @@
+# Clima por estação automática e mês do INMET (BDMEP): resumo das observações horárias.
+# Formato: publicacao/README.md. O validador é ferramentas/quantilica_publicacao/declaracao.py.
+
+schema_versao = 1
+id = "inmet/bdmep-mensal"
+titulo = "Clima mensal por estação automática (INMET)"
+titulo_curto = "INMET"
+descricao = "Resumo mensal das observações horárias das estações meteorológicas automáticas do INMET: precipitação acumulada, temperatura média, máxima e mínima, umidade relativa e velocidade do vento médias, e o número de horas observadas, por estação e mês (UTC)."
+estado = "rascunho"
+catalogo = "inmet/bdmep"
+notas = [
+  "O mês é o da hora em UTC (o INMET publica as horas em UTC), não o do relógio local: as primeiras horas de cada mês no Brasil caem no mês anterior.",
+  "Médias e extremos são sobre as horas com valor e a precipitação é a soma das horas com valor; a coluna de horas observadas diz quantas horas a estação tem no mês, e uma estação com poucas horas dá resumo pouco confiável. Mês sem nenhum valor da medida fica sem valor, nunca zero.",
+  "O INMET não informa controle de qualidade e o lake não filtra valores atípicos. O número de estações varia muito entre anos (poucas em 2000, perto de 600 desde 2018), e o ano corrente só vai até a data de corte do arquivo.",
+]
+
+[fonte]
+orgao = "Instituto Nacional de Meteorologia (INMET)"
+licenca = "Sem licença declarada; dados públicos pela Lei 12.527/2011 (LAI) e Decreto 8.777/2016"
+atribuicao = "Fonte: Instituto Nacional de Meteorologia (INMET), Banco de Dados Meteorológicos (BDMEP), dados históricos das estações automáticas (https://portal.inmet.gov.br/dadoshistoricos). Dado público resumido pelo Quantilica por estação e mês."
+redistribuicao = "livre"
+url = "https://portal.inmet.gov.br/dadoshistoricos"
+
+# A estação não é território do IBGE: a chave é o código WMO e o nome é o rótulo.
+[entidade]
+tipo = "identificador"
+rotulo = "Estação"
+qualifier = "estacao"
+
+[[entrada]]
+nome = "bdmep"
+glob = "inmet/bdmep/ano=*/*.parquet"
+
+[[visao]]
+nivel = "ESTACAO"
+consulta = "bdmep_estacao.sql"
+cabecalhos = ["Código WMO", "Estação"]
+
+[tempo]
+tipo = "mes"
+frequencia = "monthly"
+alinhamento_painel = "inicio"
+padrao = "ultimo"
+
+[[atributo]]
+id = "uf"
+rotulo = "UF da estação"
+tipo = "text"
+
+[[atributo]]
+id = "regiao"
+rotulo = "Região da estação"
+tipo = "text"
+
+[[medida]]
+id = "horas_observadas"
+rotulo = "Horas observadas"
+unidade = "horas"
+tipo = "bigint"
+aditiva = true
+descricao = "Horas do mês em que a estação tem alguma medida (o lake descarta a hora sem nenhuma)."
+
+[[medida]]
+id = "precipitacao"
+rotulo = "Precipitação acumulada"
+unidade = "mm"
+tipo = "double"
+descricao = "Soma da precipitação horária das horas com valor no mês."
+
+[[medida]]
+id = "temperatura_media"
+rotulo = "Temperatura média do ar"
+unidade = "°C"
+tipo = "double"
+descricao = "Média da temperatura horária do ar (bulbo seco) sobre as horas com valor."
+
+[[medida]]
+id = "temperatura_maxima"
+rotulo = "Temperatura máxima"
+unidade = "°C"
+tipo = "double"
+descricao = "Maior das temperaturas máximas da hora anterior que a estação registrou no mês."
+
+[[medida]]
+id = "temperatura_minima"
+rotulo = "Temperatura mínima"
+unidade = "°C"
+tipo = "double"
+descricao = "Menor das temperaturas mínimas da hora anterior que a estação registrou no mês."
+
+[[medida]]
+id = "umidade_media"
+rotulo = "Umidade relativa média"
+unidade = "%"
+tipo = "double"
+descricao = "Média da umidade relativa horária do ar sobre as horas com valor."
+
+[[medida]]
+id = "vento_velocidade_media"
+rotulo = "Velocidade média do vento"
+unidade = "m/s"
+tipo = "double"
+descricao = "Média da velocidade horária do vento sobre as horas com valor."
+
+[preliminar]
+ultimos_periodos = 1
+nota = "o arquivo do ano corrente vai só até a data de corte do INMET; o mês tem horas faltando e os números mudam."
+
+[guardas]
+queda_maxima_linhas = 0.10
+periodos_nao_somem = true
+periodos_continuos = true
+periodo_inicial = "2000-05"
+cobertura_minima_entidades = 1
+# Entre três versões do arquivo de 2026 (5/10, 5/11 e 4/12), as estações de um mês já fechado
+# caíram até 3 (0,7%): o INMET tira estação de meses antigos ao republicar o ano.
+queda_maxima_entidades_por_periodo = 0.05
+# O total de horas de um mês fechado mudou até 0,56% entre essas versões (a precipitação do
+# estado, até 1,1%, mas ela não é aditiva entre estações e não entra na guarda).
+revisao_maxima_total = 0.02
+revisao_medidas = ["horas_observadas"]
+
+# O arquivo do INMET (CSV da estação A701, 2023) soma 428,0 mm em fevereiro de 2023; o próprio
+# INMET divulgou 428,9 mm para o mês na estação convencional vizinha do Mirante de Santana.
+[[conferencia]]
+nivel = "ESTACAO"
+entidade = "A701"
+medida = "precipitacao"
+periodo = "2023-02"
+valor = 428.0
+tolerancia_relativa = 0.005
+referencia = "INMET, dados históricos 2023 (CSV da estação A701, São Paulo - Mirante): 428,0 mm em fevereiro, com as 672 horas. O INMET divulgou 428,9 mm na estação convencional do Mirante de Santana (portal.inmet.gov.br, notícia de 02/03/2023): 0,2% de diferença."
+
+[[conferencia]]
+nivel = "ESTACAO"
+entidade = "A701"
+medida = "horas_observadas"
+periodo = "2023-02"
+valor = 672
+tolerancia_relativa = 0.0
+referencia = "INMET, dados históricos 2023 (CSV da estação A701, São Paulo - Mirante): 672 linhas horárias em fevereiro de 2023 (28 dias x 24 horas)."
