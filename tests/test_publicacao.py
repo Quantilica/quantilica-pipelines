@@ -475,8 +475,10 @@ def test_infosiga_nao_leva_logradouro_nem_coordenada_nem_id(lake):
     for sql in pasta.glob("*.sql"):
         texto = sql.read_text(encoding="utf-8").lower()
         # o cabeçalho diz que não sai; só importa o código
-        codigo = "\n".join(l for l in texto.splitlines() if not l.lstrip().startswith("--"))
-        for proibida in ("logradouro", "latitude", "longitude", "id_sinistro", "numero_logradouro", "hora_sinistro"):
+        codigo = "\n".join(
+            linha for linha in texto.splitlines() if not linha.lstrip().startswith("--")
+        )
+        for proibida in ("logradouro", "latitude", "longitude", "id_sinistro", "hora_sinistro"):
             assert proibida not in codigo, f"{sql.name} usa {proibida}"
 
 
