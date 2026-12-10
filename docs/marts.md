@@ -39,7 +39,7 @@ passar `status = "active"` no contrato e rodar `uv run quantilica sql validate .
 |---|---|
 | `marts.fato_short_interest_b3` | O coletor da B3 não baixa o BTC (`b3.btc_posicoes_abertas` não existe no lake); colunas do lado BTC não confirmadas contra dados reais. O lado `b3.cotahist` está correto. |
 | `cross.mart_renda_fixa_emissoes` | `b3.indices_carteiras` não tem coleta e `b3.instrumentos` não existe; colunas das views `cvm.*` não confirmadas. |
-| `cross.mart_credito_pj_cnae` | `bcb_microdados.scr_carteira_cnae_rating` não existe (o conversor publica `scr`, `estban_*`, `cosif`). |
+| `cross.mart_credito_pj_cnae` | `bcb_microdados.scr_carteira_cnae_rating` não existe (o conversor publica `scr`, `estban_*`, `cosif`; o id do dataset no lake é kebab, como `estban-municipio`, e a view troca `-` por `_`). |
 | `marts.fato_balanca_logistica_portuaria` | Não há coletor da ANTAQ (`antaq.cargas` não existe). O lado `comex.trade_exp_ncm` está correto. |
 | `cross.mart_cambio_comercio` | `bcb_microdados.fluxo_cambial_diario` não existe. |
 

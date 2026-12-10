@@ -2,7 +2,8 @@
 -- Agrega operações de crédito PJ do SCR por divisão de CNAE e modalidade.
 --
 -- ATENÇÃO: pipeline comentado no manifest.toml. A view bcb_microdados.scr_carteira_cnae_rating
--- não existe (aliases do conversor: scr, estban_municipio, estban_agencia, cosif).
+-- não existe (aliases do conversor: scr, estban_municipio, estban_agencia, cosif;
+-- o id do dataset no lake é kebab, como estban-municipio, e o alias da view troca `-` por `_`).
 
 WITH scr_agregado AS (
     SELECT

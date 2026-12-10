@@ -236,7 +236,8 @@ description = "Marts analíticos do portal (Macro, Comex, Emprego, Empresas e Av
 # [pipelines.cross_credito_pj_cnae]   # M3
 # Dependência upstream: bcb-microdados-fetcher (TC-03, safra Nov/2026). A view
 # bcb_microdados.scr_carteira_cnae_rating nao existe: o conversor so publica os
-# aliases scr, estban_municipio, estban_agencia e cosif (grao diferente do mart).
+# aliases scr, estban_municipio, estban_agencia e cosif (grao diferente do mart; o id do
+# dataset no lake e kebab, como estban-municipio, e o alias da view troca `-` por `_`).
 # Falta: dataset agregado por CNAE/rating (ou reescrever o mart sobre bcb_microdados.scr).
 # theme = "cross"
 # path = "cross/credito_pj_cnae"
@@ -255,7 +256,8 @@ description = "Marts analíticos do portal (Macro, Comex, Emprego, Empresas e Av
 # [pipelines.cross_cambio_comercio]   # M5
 # Dependência upstream: bcb-microdados-fetcher (TC-03, safra Nov/2026). A view
 # bcb_microdados.fluxo_cambial_diario nao existe (aliases publicados: scr,
-# estban_municipio, estban_agencia, cosif). Falta o dataset de fluxo cambial diario.
+# estban_municipio, estban_agencia, cosif; ids kebab no lake, `-` vira `_` na view).
+# Falta o dataset de fluxo cambial diario.
 # theme = "cross"
 # path = "cross/cambio_comercio"
 # engine = "duckdb"

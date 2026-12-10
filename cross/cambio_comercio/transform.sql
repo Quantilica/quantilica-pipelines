@@ -2,7 +2,8 @@
 -- Confronto mensal entre fluxo cambial contratado (BCB) e saldo comercial (Comex).
 --
 -- ATENÇÃO: pipeline comentado no manifest.toml. A view bcb_microdados.fluxo_cambial_diario
--- não existe (aliases do conversor: scr, estban_municipio, estban_agencia, cosif).
+-- não existe (aliases do conversor: scr, estban_municipio, estban_agencia, cosif;
+-- o id do dataset no lake é kebab, como estban-municipio, e o alias da view troca `-` por `_`).
 
 WITH fluxo AS (
     SELECT

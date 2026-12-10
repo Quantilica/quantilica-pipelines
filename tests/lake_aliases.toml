@@ -49,6 +49,9 @@ literal_aliases = [
 
 [sources.bcb_microdados]
 # DATASETS do conversor. NÃO existem `scr_carteira_cnae_rating` nem `fluxo_cambial_diario`.
+# O id do dataset no lake é kebab (`estban-municipio`, `estban-agencia`); o alias da view
+# é o id com `-` trocado por `_` (`estban_municipio`, `estban_agencia`), por isso o SQL
+# não muda. `scr` e `cosif` têm o mesmo id e alias.
 aliases = ["scr", "estban_municipio", "estban_agencia", "cosif"]
 literal_aliases = ["scr", "estban_municipio", "estban_agencia", "cosif"]
 
