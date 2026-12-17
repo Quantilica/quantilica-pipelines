@@ -1,24 +1,14 @@
 -- Preparação compartilhada pelos marts do Tesouro Direto (DuckDB sobre o lake).
--- As views do lake têm colunas de texto com nomes normalizados; a tipagem acontece aqui.
+-- O lake do Tesouro Direto é tipado (`quantilica.schema_version` 2): datas `date`,
+-- valores `decimal`, taxas `float64`, idade `int32`, flags `bool` e códigos `string`.
+-- Os marts exigem esse lake; sobre o lake antigo (texto, nomes antigos) não rodam.
 
 -- Meses truncados em UTC: é a convenção das tabelas servidas (mv_operations_monthly,
 -- mv_investors_growth), independente do fuso da máquina que roda o mart.
 SET TimeZone = 'UTC';
 
-CREATE OR REPLACE MACRO td_date(x) AS
-    COALESCE(
-        TRY_STRPTIME(TRIM(x), '%d/%m/%Y'),
-        TRY_STRPTIME(TRIM(x), '%d-%m-%Y'),
-        TRY_STRPTIME(TRIM(x), '%Y-%m-%d')
-    )::DATE;
-
--- Número no formato brasileiro (1.234,56). Texto fora do padrão vira NULL.
-CREATE OR REPLACE MACRO td_decimal(x) AS
-    CASE
-        WHEN regexp_matches(replace(replace(TRIM(x), '.', ''), ',', '.'), '^-?[0-9]+(\.[0-9]+)?$')
-        THEN CAST(replace(replace(TRIM(x), '.', ''), ',', '.') AS DECIMAL(18, 2))
-    END;
-
+-- O código do investidor é `string` no lake (identificador). Os marts contam investidores
+-- pelo inteiro, que ignora zeros à esquerda; texto que não seja só dígitos vira NULL.
 CREATE OR REPLACE MACRO td_int(x) AS
     CASE WHEN regexp_matches(TRIM(x), '^[0-9]+$') THEN TRY_CAST(TRIM(x) AS INTEGER) END;
 
@@ -77,30 +67,30 @@ CREATE OR REPLACE MACRO td_bond_type(raw, maturity) AS
 -- nome do arquivo ordena as versões de cada investidor.
 CREATE OR REPLACE VIEW td_investidores AS
 SELECT
-    td_int(codigo_do_investidor)                    AS investor_id,
-    td_date(data_de_adesao)                         AS join_date,
+    td_int(codigo_investidor)                       AS investor_id,
+    data_adesao                                     AS join_date,
     NULLIF(TRIM(estado_civil), '')                  AS marital_status,
-    NULLIF(TRIM(genero), '')                        AS gender,
+    NULLIF(TRIM(sexo), '')                          AS gender,
     NULLIF(TRIM(profissao), '')                     AS profession,
-    CASE WHEN regexp_matches(TRIM(idade_do_investidor), '^[0-9]+$')
-         THEN TRY_CAST(TRIM(idade_do_investidor) AS SMALLINT) END AS age,
-    NULLIF(TRIM(uf_do_investidor), '')              AS state,
-    NULLIF(TRIM(situacao_da_conta), '')             AS account_status,
-    NULLIF(TRIM(operou_12_meses), '')               AS traded_last_12_months,
+    -- idade negativa não é idade (o lake antigo, em texto, a descartava)
+    CASE WHEN idade_investidor >= 0 THEN TRY_CAST(idade_investidor AS SMALLINT) END AS age,
+    NULLIF(TRIM(sigla_uf), '')                      AS state,
+    conta_ativa                                     AS account_active,
+    operou_ultimos_12_meses                         AS traded_last_12_months,
     TRY_CAST(regexp_extract(_arquivo, '([0-9]{4})\.parquet$', 1) AS INTEGER) AS file_year
 FROM tesouro_direto.investidores
-WHERE td_int(codigo_do_investidor) IS NOT NULL;
+WHERE td_int(codigo_investidor) IS NOT NULL;
 
 -- Operações válidas (mesmos descartes do importador).
 CREATE OR REPLACE VIEW td_operacoes AS
 WITH base AS (
     SELECT
-        td_int(codigo_do_investidor)                AS investor_id,
-        td_date(data_da_operacao)                   AS operation_date,
-        td_date(vencimento_do_titulo)               AS maturity_date,
+        td_int(codigo_investidor)                   AS investor_id,
+        data_operacao                               AS operation_date,
+        data_vencimento_titulo                      AS maturity_date,
         tipo_titulo                                 AS raw_bond_type,
-        td_decimal(valor_da_operacao)               AS operation_value,
-        COALESCE(tipo_da_operacao, '')              AS operation_type
+        valor_operacao                              AS operation_value,
+        COALESCE(tipo_operacao, '')                 AS operation_type
     FROM tesouro_direto.operacoes
 )
 SELECT

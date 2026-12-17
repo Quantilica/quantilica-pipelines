@@ -1,7 +1,9 @@
 """Executa os marts DuckDB em memória, com dados sintéticos no lugar do lake.
 
 Cada view ``fonte.alias`` lida por um mart vira uma tabela de texto (como as views
-do lake, cujas colunas vêm como VARCHAR) com as colunas de ``SOURCES``. Os testes
+do lake, cujas colunas vêm como VARCHAR) com as colunas de ``SOURCES``; as colunas de
+``TYPES`` são as que o lake já grava tipadas (``tesouro_direto.taxas``, lake com
+``quantilica.schema_version`` 2). Os testes
 conferem que:
 
 * todo mart compila e entrega exatamente as colunas e tipos do contrato
@@ -16,6 +18,7 @@ from __future__ import annotations
 
 import random
 import tomllib
+from datetime import date
 from pathlib import Path
 
 import duckdb
@@ -27,7 +30,11 @@ CONTRACT = ROOT / "docs" / "marts_contract.toml"
 # Colunas (todas VARCHAR) de cada view do lake lida pelos marts. Os nomes vêm dos
 # conversores dos fetchers (b3, comex, pdet, rfb-cnpj, anac, tesouro-direto).
 SOURCES: dict[str, list[str]] = {
-    "tesouro_direto.taxas": ["data_base", "tipo_titulo", "taxa_compra_manha"],
+    "tesouro_direto.taxas": [
+        "data_base",
+        "tipo_titulo",
+        "percentual_taxa_compra_manha",
+    ],
     "comex.trade_exp_ncm": [
         "ano",
         "co_mes",
@@ -109,33 +116,41 @@ SOURCES: dict[str, list[str]] = {
     ],
 }
 
+# Tipo das colunas que o lake grava tipadas; as demais de ``SOURCES`` são VARCHAR.
+TYPES: dict[str, dict[str, str]] = {
+    "tesouro_direto.taxas": {
+        "data_base": "DATE",
+        "percentual_taxa_compra_manha": "DOUBLE",
+    },
+}
+
 # Linhas sintéticas dos marts ativos (dict coluna -> valor); o resto fica NULL.
-ROWS: dict[str, list[dict[str, str]]] = {
+ROWS: dict[str, list[dict]] = {
     "tesouro_direto.taxas": [
         {
-            "data_base": "02/01/2024",
+            "data_base": date(2024, 1, 2),
             "tipo_titulo": "Tesouro Selic 2027",
-            "taxa_compra_manha": "0,05",
+            "percentual_taxa_compra_manha": 0.05,
         },
         {
-            "data_base": "15/01/2024",
+            "data_base": date(2024, 1, 15),
             "tipo_titulo": "Tesouro Selic 2029",
-            "taxa_compra_manha": "0,07",
+            "percentual_taxa_compra_manha": 0.07,
         },
         {
-            "data_base": "2024-01-20",
+            "data_base": date(2024, 1, 20),
             "tipo_titulo": "Tesouro IPCA+ 2035",
-            "taxa_compra_manha": "5,90",
+            "percentual_taxa_compra_manha": 5.90,
         },
         {
-            "data_base": "2024-02-05",
+            "data_base": date(2024, 2, 5),
             "tipo_titulo": "Tesouro Prefixado 2027",
-            "taxa_compra_manha": "10,80",
+            "percentual_taxa_compra_manha": 10.80,
         },
         {
-            "data_base": "05/02/2024",
+            "data_base": date(2024, 2, 5),
             "tipo_titulo": "Tesouro IPCA+ 2035",
-            "taxa_compra_manha": "6,10",
+            "percentual_taxa_compra_manha": 6.10,
         },
     ],
     "comex.trade_exp_ncm": [
@@ -299,7 +314,8 @@ def make_conn(rows: dict[str, list[dict]] | None = None, shuffle: int | None = N
     for view, columns in SOURCES.items():
         schema, name = view.split(".")
         conn.execute(f'CREATE SCHEMA IF NOT EXISTS "{schema}"')
-        cols = ", ".join(f'"{c}" VARCHAR' for c in columns)
+        types = TYPES.get(view, {})
+        cols = ", ".join(f'"{c}" {types.get(c, "VARCHAR")}' for c in columns)
         conn.execute(f'CREATE TABLE "{schema}"."{name}" ({cols})')
         data = list((rows or {}).get(view, []))
         if shuffle is not None:
