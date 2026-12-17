@@ -189,7 +189,7 @@ description = "Desembolsos do sistema BNDES (BCB SGS)"
 theme = "tesouro_direto"
 path = "tesouro_direto/marts"
 engine = "duckdb"
-description = "Agregados dos microdados do Tesouro Direto (investidores e operações), calculados sobre o lake de Parquet"
+description = "Agregados dos microdados do Tesouro Direto (investidores e operações), calculados sobre o lake de Parquet tipado (exige schema_version 2)"
 
 [pipelines.marts]
 theme = "marts"
