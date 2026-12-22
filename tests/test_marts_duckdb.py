@@ -62,7 +62,7 @@ SOURCES: dict[str, list[str]] = {
     ],
     "rfb_cnpj.estabelecimentos": ["cnpj_basico", "situacao_cadastral", "uf"],
     "rfb_cnpj.empresas": ["cnpj_basico", "porte_empresa", "capital_social"],
-    "anac.vra": ["icao_aerodromo_origem", "ano", "mes", "situacao_voo"],
+    "anac.vra": ["codigo_icao_origem", "ano", "mes", "situacao_voo"],
     # marts ainda desativados (dependência upstream no manifest.toml)
     "b3.cotahist": [
         "data",
@@ -266,31 +266,31 @@ ROWS: dict[str, list[dict]] = {
     ],
     "anac.vra": [
         {
-            "icao_aerodromo_origem": "SBGR",
+            "codigo_icao_origem": "SBGR",
             "ano": "2024",
             "mes": "1",
             "situacao_voo": "REALIZADO",
         },
         {
-            "icao_aerodromo_origem": "SBGR",
+            "codigo_icao_origem": "SBGR",
             "ano": "2024",
             "mes": "1",
             "situacao_voo": "CANCELADO",
         },
         {
-            "icao_aerodromo_origem": "SBGR",
+            "codigo_icao_origem": "SBGR",
             "ano": "2024",
             "mes": "2",
             "situacao_voo": "REALIZADO",
         },
         {
-            "icao_aerodromo_origem": "SBSP",
+            "codigo_icao_origem": "SBSP",
             "ano": "2024",
             "mes": "1",
             "situacao_voo": "REALIZADO",
         },
         {
-            "icao_aerodromo_origem": None,
+            "codigo_icao_origem": None,
             "ano": "2024",
             "mes": "1",
             "situacao_voo": "REALIZADO",

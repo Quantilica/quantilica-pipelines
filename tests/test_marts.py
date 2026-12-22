@@ -241,7 +241,14 @@ def test_literal_aliases_match_fetcher_lake_py(registro):
         if not literals or not lake_py.is_file():
             continue
         text = lake_py.read_text(encoding="utf-8")
-        missing = [a for a in literals if f'"{a}"' not in text]
+        constants_py = lake_py.with_name("constants.py")
+        if constants_py.is_file():
+            text += "\n" + constants_py.read_text(encoding="utf-8")
+        missing = [
+            a
+            for a in literals
+            if f'"{a}"' not in text and f'"{a.replace("_", "-")}"' not in text
+        ]
         assert not missing, f"{source}: aliases {missing} não aparecem em {rel}"
         checked += 1
     assert checked, "nenhum lake.py conferido"

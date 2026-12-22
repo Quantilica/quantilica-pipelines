@@ -1,6 +1,6 @@
 -- Indicadores de pontualidade e tráfego de voos por aeródromo (ANAC Voo Regular Ativo)
 SELECT
-    coalesce(icao_aerodromo_origem, 'ND') AS aerodromo,
+    coalesce(codigo_icao_origem, 'ND') AS aerodromo,
     ano::INTEGER AS ano,
     mes::INTEGER AS mes,
     count(*)::BIGINT AS total_voos_programados,

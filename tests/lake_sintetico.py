@@ -69,47 +69,60 @@ def montar_caged(lake: Path) -> None:
     )
 
 
-_DFP_COLS = [
-    "CNPJ_CIA", "DT_REFER", "VERSAO", "DENOM_CIA", "CD_CVM", "MOEDA", "ESCALA_MOEDA",
-    "ORDEM_EXERC", "CD_CONTA", "DS_CONTA", "VL_CONTA",
-]  # fmt: skip
+def parquet_tipado(destino: Path, ddl: str, linhas: list[tuple]) -> None:
+    destino.parent.mkdir(parents=True, exist_ok=True)
+    con = duckdb.connect()
+    con.execute(f"CREATE TABLE t ({ddl})")
+    if linhas:
+        n = len(linhas[0])
+        con.executemany(f"INSERT INTO t VALUES ({','.join('?' * n)})", linhas)
+    con.execute("COPY t TO '" + str(destino).replace("'", "''") + "' (FORMAT parquet)")
+    con.close()
 
-ALFA = ("11.111.111/0001-11", "ALFA SA", "000001")
-BETA = ("22.222.222/0001-22", "BETA SA", "000002")
-BANCO = ("33.333.333/0001-33", "BANCO SA", "000003")
-GAMA = ("44.444.444/0001-44", "GAMA SA", "000004")
+
+_DFP_DDL = (
+    "cnpj VARCHAR, data_referencia_documento DATE, versao INTEGER, "
+    "nome_companhia VARCHAR, codigo_cvm VARCHAR, moeda VARCHAR, escala_moeda VARCHAR, "
+    "ordem_exercicio VARCHAR, codigo_conta VARCHAR, descricao_conta VARCHAR, "
+    "valor_conta DECIMAL(28,10)"
+)
+
+ALFA = ("11111111000111", "ALFA SA", "000001")
+BETA = ("22222222000122", "BETA SA", "000002")
+BANCO = ("33333333000133", "BANCO SA", "000003")
+GAMA = ("44444444000144", "GAMA SA", "000004")
 
 
 def _dfp(
-    emp, conta, ds, valor, *, ref="2024-12-31", versao="1", escala="MIL", ordem="ÚLTIMO"
+    emp, conta, ds, valor, *, ref="2024-12-31", versao=1, escala="MIL", ordem="ÚLTIMO"
 ):
     cnpj, nome, cd = emp
-    return (cnpj, ref, versao, nome, cd, "REAL", escala, ordem, conta, ds, str(valor))
+    return (cnpj, ref, versao, nome, cd, "REAL", escala, ordem, conta, ds, valor)
 
 
 def montar_dfp(lake: Path) -> None:
-    """DFP 2024: consolidada vs individual, versões, escala, contas por setor, exercício em 30/06."""
+    """DFP 2024 tipada: consolidada vs individual, versões, escala, contas por setor, exercício em 30/06."""
     pasta = lake / "cvm" / "cia-dfp" / "ano=2024"
 
     def arq(kind: str) -> Path:
         return pasta / f"dfp_cia_aberta_2024__dfp_cia_aberta_{kind}_2024.parquet"
 
-    parquet(
+    parquet_tipado(
         arq("bpa_con"),
-        _DFP_COLS,
+        _DFP_DDL,
         [
             _dfp(ALFA, "1", "Ativo Total", 1000),
             _dfp(ALFA, "1", "Ativo Total", 900, ordem="PENÚLTIMO"),
             _dfp(BANCO, "1", "Ativo Total", 7, escala="UNIDADE"),
         ],
     )
-    parquet(
+    parquet_tipado(
         arq("bpa_ind"),
-        _DFP_COLS,
+        _DFP_DDL,
         [
             _dfp(ALFA, "1", "Ativo Total", 500),  # perde para a consolidada
             _dfp(BETA, "1", "Ativo Total", 50),
-            _dfp(BETA, "1", "Ativo Total", 60, versao="2"),
+            _dfp(BETA, "1", "Ativo Total", 60, versao=2),
             _dfp(
                 BETA, "1", "Ativo Total", 70, ref="2024-06-30"
             ),  # encerramento mais antigo
@@ -118,9 +131,9 @@ def montar_dfp(lake: Path) -> None:
             ),  # exercício que fecha em 30/06
         ],
     )
-    parquet(
+    parquet_tipado(
         arq("bpp_con"),
-        _DFP_COLS,
+        _DFP_DDL,
         [
             _dfp(ALFA, "2.03", "Patrimônio Líquido Consolidado", 400),
             _dfp(ALFA, "2.03.01", "Capital Social Realizado", 99),
@@ -128,38 +141,38 @@ def montar_dfp(lake: Path) -> None:
             _dfp(BANCO, "2.03", "Provisões", 8, escala="UNIDADE"),
         ],
     )
-    parquet(
+    parquet_tipado(
         arq("dre_con"),
-        _DFP_COLS,
+        _DFP_DDL,
         [
             _dfp(ALFA, "3.01", "Receita de Venda de Bens e/ou Serviços", 800),
             _dfp(ALFA, "3.11", "Lucro/Prejuízo Consolidado do Período", 90),
             _dfp(ALFA, "3.99", "Lucro por Ação - (Reais / Ação)", 5),
         ],
     )
-    parquet(
-        arq("dre_ind"), _DFP_COLS, [_dfp(BETA, "3.11", "Lucro/Prejuízo do Período", 12)]
+    parquet_tipado(
+        arq("dre_ind"), _DFP_DDL, [_dfp(BETA, "3.11", "Lucro/Prejuízo do Período", 12)]
     )
-    parquet(
+    parquet_tipado(
         arq("dfc_mi_con"),
-        _DFP_COLS,
+        _DFP_DDL,
         [_dfp(ALFA, "6.01", "Caixa Líquido Atividades Operacionais", 70)],
     )
-    parquet(
+    parquet_tipado(
         arq("dfc_md_ind"),
-        _DFP_COLS,
+        _DFP_DDL,
         [_dfp(BETA, "6.01", "Caixa Líquido das Atividades Operacionais", 30)],
     )
     # demonstrações que a declaração não lê: não podem entrar
-    parquet(arq("dmpl_con"), _DFP_COLS, [_dfp(ALFA, "1", "Ativo Total", 123456)])
+    parquet_tipado(arq("dmpl_con"), _DFP_DDL, [_dfp(ALFA, "1", "Ativo Total", 123456)])
 
 
-AUTOMOB = ("35.654.688/0001-08", "AUTOMOB PARTICIPACOES", "030001")
-ENGELHART = ("14.796.754/0001-04", "ENGELHART CTP BRASIL", "030002")
-BRASIL_TERRENOS = ("20.961.867/0001-10", "BRASIL TERRENOS HOLDING", "030003")
-REVEE = ("52.810.883/0001-07", "REVEE MCO", "030004")
-ZETA = ("55.555.555/0001-55", "ZETA SA", "030005")  # empate sem correção declarada
-ETA = ("66.666.666/0001-66", "ETA SA", "030006")  # cópias idênticas
+AUTOMOB = ("35654688000108", "AUTOMOB PARTICIPACOES", "030001")
+ENGELHART = ("14796754000104", "ENGELHART CTP BRASIL", "030002")
+BRASIL_TERRENOS = ("20961867000110", "BRASIL TERRENOS HOLDING", "030003")
+REVEE = ("52810883000107", "REVEE MCO", "030004")
+ZETA = ("55555555000155", "ZETA SA", "030005")  # empate sem correção declarada
+ETA = ("66666666000166", "ETA SA", "030006")  # cópias idênticas
 
 
 def montar_dfp_copias(
@@ -185,46 +198,46 @@ def montar_dfp_copias(
         )  # fmt: skip
 
     ref23, ref25 = "2023-12-31", "2025-12-31"
-    parquet(
+    parquet_tipado(
         arq(2023, "dre_con"),
-        _DFP_COLS,
+        _DFP_DDL,
         [_dfp(AUTOMOB, "3.11", "Lucro/Prejuízo Consolidado do Período", v, ref=ref23)
          for v in automob],
     )  # fmt: skip
-    parquet(
+    parquet_tipado(
         arq(2023, "bpp_ind"),
-        _DFP_COLS,
+        _DFP_DDL,
         [
             _dfp(ENGELHART, "2.03", "Patrimônio Líquido", v, ref=ref23)
             for v in engelhart
         ],
     )
-    parquet(
+    parquet_tipado(
         arq(2023, "dre_ind"),
-        _DFP_COLS,
+        _DFP_DDL,
         [
             _dfp(REVEE, c, ds, v, ref=ref23, escala="UNIDADE")
             for c, ds in (("3.01", "Receita Líquida"), ("3.11", "Lucro/Prejuízo do Período"))
             for v in revee
         ],
     )  # fmt: skip
-    parquet(
+    parquet_tipado(
         arq(2023, "bpa_con"),
-        _DFP_COLS,
+        _DFP_DDL,
         [
             *(_dfp(ZETA, "1", "Ativo Total", v, ref=ref23) for v in (100, 200)),
             *(_dfp(ETA, "1", "Ativo Total", 500, ref=ref23) for _ in range(2)),
         ],
     )
-    parquet(
+    parquet_tipado(
         arq(2025, "bpp_con"),
-        _DFP_COLS,
+        _DFP_DDL,
         [_dfp(BRASIL_TERRENOS, "2.03", "Patrimônio Líquido Consolidado", v, ref=ref25)
          for v in brasil_pl],
     )  # fmt: skip
-    parquet(
+    parquet_tipado(
         arq(2025, "dfc_mi_con"),
-        _DFP_COLS,
+        _DFP_DDL,
         [
             _dfp(BRASIL_TERRENOS, "6.01", "Caixa Líquido Atividades Operacionais", v, ref=ref25)
             for v in (313156, 313156, 153156)
@@ -251,12 +264,12 @@ def montar_exemplo(lake: Path) -> None:
 
 
 def montar_ons_carga(lake: Path) -> None:
-    """Dados do conjunto `ons/carga-mensal`, com os tipos do Parquet do lake.
+    """Dados do conjunto `ons/carga-mensal`, com os tipos do Parquet tipado do lake.
 
-    O lake guarda `din_instante` como `TIMESTAMP` no último dia do mês e a carga como `DOUBLE`.
-    Códigos de subsistema com espaço à direita (`'N '`, `'S '`), o nome do `SE` que muda
-    (vale o mais recente), um mês com um subsistema zerado (2024-03), um mês todo zerado
-    (2024-04, ainda não apurado) e um mês com valor ausente (2024-05).
+    O lake guarda `data_fim_mes` como `DATE` no último dia do mês e `carga_energia_mwmed`
+    como `DOUBLE`. Códigos de subsistema com espaço à direita (`'N '`, `'S '`), o nome do
+    `SE` que muda (vale o mais recente), um mês com um subsistema zerado (2024-03), um mês
+    todo zerado (2024-04, ainda não apurado) e um mês com valor ausente (2024-05).
     """
     destino = lake / "ons/carga-mensal/carga-mensal.parquet"
     destino.parent.mkdir(parents=True, exist_ok=True)
@@ -276,8 +289,8 @@ def montar_ons_carga(lake: Path) -> None:
             linhas.append((codigo, nome, dia, valor))
     con = duckdb.connect()
     con.execute(
-        "CREATE TABLE t (id_subsistema VARCHAR, nom_subsistema VARCHAR, "
-        "din_instante TIMESTAMP, val_cargaenergiamwmed DOUBLE)"
+        "CREATE TABLE t (sigla_subsistema VARCHAR, nome_subsistema VARCHAR, "
+        "data_fim_mes DATE, carga_energia_mwmed DOUBLE)"
     )
     con.executemany("INSERT INTO t VALUES (?, ?, ?, ?)", linhas)
     con.execute("COPY t TO '" + str(destino).replace("'", "''") + "' (FORMAT parquet)")
