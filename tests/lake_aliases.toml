@@ -63,6 +63,7 @@ aliases = [
 ]
 
 [sources.tesouro_direto]
+# Lake tipado (schema_version 2): os marts leem os nomes novos das colunas.
 # SPECS: alias de cada DatasetSpec.
 aliases = [
     "investidores", "operacoes", "estoque", "taxas", "vendas", "cupons", "recompras",

@@ -6,9 +6,24 @@ atômica por tabela: `<nome>__new` é carregada, indexada e renomeada numa trans
 
 O contrato de colunas e tipos está em [`marts_contract.toml`](marts_contract.toml).
 `tests/test_marts_duckdb.py` executa cada SQL em DuckDB em memória, com dados
-sintéticos, e falha se a saída divergir do contrato. Os tipos são os do DuckDB; no
+sintéticos (texto, salvo `tesouro_direto.taxas`, que já vem tipada), e falha se a saída divergir do contrato. Os tipos são os do DuckDB; no
 PostgreSQL viram `bigint`, `integer`, `double precision`, `text`, `date`,
 `numeric(p,s)` e `boolean` (`quantilica_sql.lake.duck.pg_type`).
+
+## Lake do Tesouro Direto: exige `schema_version` 2
+
+`marts.macro_series` e o pipeline `tesouro_direto/marts` leem o lake **tipado** do
+`tesouro-direto-fetcher` (`quantilica.schema_version` 2): datas `date`, valores
+`decimal(18,2)`, taxas `float64`, idade `int32`, flags `bool` e códigos `string`, com os
+nomes novos (`codigo_investidor`, `data_adesao`, `sexo`, `sigla_uf`, `conta_ativa`,
+`data_operacao`, `data_vencimento_titulo`, `valor_operacao`, `tipo_operacao`,
+`data_base`, `percentual_taxa_compra_manha`). **Exige lake com `schema_version` 2:** a
+troca só vale quando o lake do Tesouro Direto for reconstruído; sobre o lake antigo
+(colunas de texto com os nomes antigos) estes marts falham ao compilar. As colunas de
+saída e o contrato não mudam. O prelude mantém `td_int` (o código do investidor é
+`string`, e os marts contam pelo inteiro, que ignora zeros à esquerda). Nenhum mart lê
+`estoque` (cujo `mes_estoque` segue texto `MM/AAAA` até a coluna `competencia` existir),
+`vendas`, `cupons`, `recompras` nem `vencimentos`.
 
 ## Marts ativos (no `manifest.toml`)
 
