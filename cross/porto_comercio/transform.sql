@@ -21,10 +21,10 @@ WITH cargas AS (
 comex AS (
     SELECT
         TRY_CAST(ano AS INTEGER) AS ano,
-        LPAD(TRIM(co_mes), 2, '0') AS mes,
-        SUBSTR(LPAD(TRIM(co_ncm), 8, '0'), 1, 4) AS sh4,
-        SUM(TRY_CAST(kg_liquido AS DECIMAL(20, 2))) AS peso_comex_kg,
-        SUM(TRY_CAST(vl_fob AS DECIMAL(20, 2))) AS valor_fob_usd
+        LPAD(TRIM(CAST(mes AS VARCHAR)), 2, '0') AS mes,
+        SUBSTR(LPAD(TRIM(codigo_ncm), 8, '0'), 1, 4) AS sh4,
+        SUM(TRY_CAST(peso_liquido_kg AS DECIMAL(20, 2))) AS peso_comex_kg,
+        SUM(TRY_CAST(valor_fob_usd AS DECIMAL(20, 2))) AS valor_fob_usd
     FROM comex.trade_exp_ncm
     GROUP BY 1, 2, 3
 )

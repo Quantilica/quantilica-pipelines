@@ -297,50 +297,46 @@ def montar_ons_carga(lake: Path) -> None:
     con.close()
 
 
-_INFOSIGA_COLS = [
-    "id_sinistro",
-    "tipo_registro",
-    "data_sinistro",
-    "logradouro",
-    "latitude",
-    "longitude",
-    "cod_ibge",
-    "municipio",
-    "qtd_gravidade_fatal",
-    "qtd_gravidade_grave",
-    "qtd_gravidade_leve",
-]
+_INFOSIGA_DDL = (
+    "codigo_sinistro VARCHAR, tipo_registro VARCHAR, data_sinistro DATE, "
+    "logradouro VARCHAR, latitude DOUBLE, longitude DOUBLE, "
+    "codigo_municipio_ibge VARCHAR, nome_municipio VARCHAR, "
+    "quantidade_pessoas_gravidade_fatal INTEGER, "
+    "quantidade_pessoas_gravidade_grave INTEGER, "
+    "quantidade_pessoas_gravidade_leve INTEGER"
+)
 
 
 def montar_infosiga(lake: Path) -> None:
-    """Dados do conjunto `infosiga/sinistros`: tudo texto, como no lake real.
+    """Dados do conjunto `infosiga/sinistros`: Parquet tipado (`schema_version` 2).
 
-    Datas `dd/mm/aaaa`, contagens nulas quando não há. Três municípios (São Paulo, Campinas e
-    Adamantina), o sinistro de 2014-12 que a visão deixa de fora, os três tipos de registro
-    (não fatais e notificações só desde 2019), e registros que a visão descarta: código de
-    município de outra UF, código que não tem 7 dígitos, data impossível e tipo desconhecido.
-    As colunas de logradouro e coordenada existem no lake e nunca chegam à visão.
+    Datas `DATE`, contagens `INTEGER` nulas quando não há. Três municípios (São Paulo,
+    Campinas e Adamantina), o sinistro de 2014-12 que a visão deixa de fora, os três tipos
+    de registro (não fatais e notificações só desde 2019), e registros que a visão descarta:
+    código de município de outra UF, código que não tem 7 dígitos, data nula (falha de cast)
+    e tipo desconhecido. As colunas de logradouro e coordenada existem no lake e nunca
+    chegam à visão.
     """
     SP, CAMP, ADAM = "3550308", "3509502", "3500105"
     F, NF, NO = "SINISTRO FATAL", "SINISTRO NAO FATAL", "NOTIFICACAO"
     linhas = [
         # id, tipo, data, rua, lat, lon, cod, município, fatal, grave, leve
-        ("1", F, "25/12/2014", "RUA A", "-23,5", "-46,6", SP, "SAO PAULO", "1", None, None),
-        ("2", F, "10/12/2018", "RUA B", "-23,5", "-46,6", SP, "SAO PAULO", "1", "1", None),
-        ("3", NF, "15/01/2019", "RUA C", "-23,5", "-46,6", SP, "SAO PAULO", None, "1", "2"),
-        ("4", NO, "03/02/2019", "RUA D", "-22,9", "-47,0", CAMP, "CAMPINAS", None, None, None),
-        ("5", F, "04/02/2019", "RUA E", "-22,9", "-47,0", CAMP, "CAMPINAS", "2", None, "1"),
-        ("6", F, "10/02/2019", "RUA F", "-22,9", "-47,0", CAMP, "CAMPINAS", None, None, None),
-        ("7", NF, "11/02/2019", "RUA G", "-21,7", "-51,0", ADAM, "ADAMANTINA", None, None, "3"),
-        ("8", NF, "20/02/2019", "RUA H", "-23,5", "-46,6", SP, "SAO PAULO", None, "2", "1"),
-        # descartados: município de outra UF, código sem 7 dígitos, data impossível, tipo desconhecido
-        ("9", F, "05/02/2019", "RUA I", None, None, "3304557", "RIO DE JANEIRO", "1", None, None),
-        ("10", NF, "05/02/2019", "RUA J", None, None, "3550", "SAO PAULO", None, "1", None),
-        ("11", NF, "31/02/2019", "RUA K", None, None, SP, "SAO PAULO", None, None, "4"),
-        ("12", "OUTRO", "05/02/2019", "RUA L", None, None, SP, "SAO PAULO", "1", None, None),
+        ("1", F, "2014-12-25", "RUA A", -23.5, -46.6, SP, "SAO PAULO", 1, None, None),
+        ("2", F, "2018-12-10", "RUA B", -23.5, -46.6, SP, "SAO PAULO", 1, 1, None),
+        ("3", NF, "2019-01-15", "RUA C", -23.5, -46.6, SP, "SAO PAULO", None, 1, 2),
+        ("4", NO, "2019-02-03", "RUA D", -22.9, -47.0, CAMP, "CAMPINAS", None, None, None),
+        ("5", F, "2019-02-04", "RUA E", -22.9, -47.0, CAMP, "CAMPINAS", 2, None, 1),
+        ("6", F, "2019-02-10", "RUA F", -22.9, -47.0, CAMP, "CAMPINAS", None, None, None),
+        ("7", NF, "2019-02-11", "RUA G", -21.7, -51.0, ADAM, "ADAMANTINA", None, None, 3),
+        ("8", NF, "2019-02-20", "RUA H", -23.5, -46.6, SP, "SAO PAULO", None, 2, 1),
+        # descartados: município de outra UF, código sem 7 dígitos, data nula, tipo desconhecido
+        ("9", F, "2019-02-05", "RUA I", None, None, "3304557", "RIO DE JANEIRO", 1, None, None),
+        ("10", NF, "2019-02-05", "RUA J", None, None, "3550", "SAO PAULO", None, 1, None),
+        ("11", NF, None, "RUA K", None, None, SP, "SAO PAULO", None, None, 4),
+        ("12", "OUTRO", "2019-02-05", "RUA L", None, None, SP, "SAO PAULO", 1, None, None),
     ]
-    parquet(
-        lake / "infosiga/sinistros/ano=2019/s.parquet", _INFOSIGA_COLS, linhas
+    parquet_tipado(
+        lake / "infosiga/sinistros/ano=2019/s.parquet", _INFOSIGA_DDL, linhas
     )
 
 
@@ -368,10 +364,10 @@ def montar_inmet(lake: Path) -> None:
     ]  # fmt: skip
     con = duckdb.connect()
     con.execute(
-        "CREATE TABLE t (data_hora TIMESTAMPTZ, codigo_wmo VARCHAR, estacao VARCHAR, "
-        "uf VARCHAR, regiao VARCHAR, precipitacao DOUBLE, temperatura_ar DOUBLE, "
-        "temperatura_maxima DOUBLE, temperatura_minima DOUBLE, "
-        "umidade_relativa DOUBLE, vento_velocidade DOUBLE, "
+        "CREATE TABLE t (data_hora_observacao TIMESTAMPTZ, codigo_wmo VARCHAR, "
+        "nome_estacao VARCHAR, sigla_uf VARCHAR, sigla_regiao VARCHAR, "
+        "precipitacao_total DOUBLE, temperatura_ar DOUBLE, temperatura_maxima DOUBLE, "
+        "temperatura_minima DOUBLE, umidade_relativa DOUBLE, vento_velocidade DOUBLE, "
         "latitude DOUBLE, longitude DOUBLE, altitude DOUBLE)"
     )
     con.executemany("INSERT INTO t VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", linhas)

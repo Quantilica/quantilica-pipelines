@@ -17,16 +17,16 @@ WITH fluxo AS (
 comex_exp AS (
     SELECT
         TRY_CAST(ano AS INTEGER) AS ano,
-        LPAD(TRIM(co_mes), 2, '0') AS mes,
-        SUM(TRY_CAST(vl_fob AS DECIMAL(20, 2))) AS exportacoes_usd
+        LPAD(TRIM(CAST(mes AS VARCHAR)), 2, '0') AS mes,
+        SUM(TRY_CAST(valor_fob_usd AS DECIMAL(20, 2))) AS exportacoes_usd
     FROM comex.trade_exp_ncm
     GROUP BY 1, 2
 ),
 comex_imp AS (
     SELECT
         TRY_CAST(ano AS INTEGER) AS ano,
-        LPAD(TRIM(co_mes), 2, '0') AS mes,
-        SUM(TRY_CAST(vl_fob AS DECIMAL(20, 2))) AS importacoes_usd
+        LPAD(TRIM(CAST(mes AS VARCHAR)), 2, '0') AS mes,
+        SUM(TRY_CAST(valor_fob_usd AS DECIMAL(20, 2))) AS importacoes_usd
     FROM comex.trade_imp_ncm
     GROUP BY 1, 2
 ),

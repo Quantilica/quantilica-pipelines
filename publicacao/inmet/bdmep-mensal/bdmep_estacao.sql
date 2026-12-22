@@ -13,26 +13,26 @@
 -- algumas estações (nulo, não zero).
 WITH mensal AS (
     SELECT trim(codigo_wmo) AS entidade,
-           CAST(date_trunc('month', data_hora AT TIME ZONE 'UTC') AS DATE) AS periodo,
-           arg_max(trim(estacao), data_hora) AS nome,
-           arg_max(trim(uf), data_hora) AS uf,
-           arg_max(trim(regiao), data_hora) AS regiao,
-           max(data_hora) AS ultima,
-           arg_max(latitude, data_hora) FILTER (WHERE latitude IS NOT NULL) AS latitude,
-           max(data_hora) FILTER (WHERE latitude IS NOT NULL) AS latitude_em,
-           arg_max(longitude, data_hora) FILTER (WHERE longitude IS NOT NULL) AS longitude,
-           max(data_hora) FILTER (WHERE longitude IS NOT NULL) AS longitude_em,
-           arg_max(altitude, data_hora) FILTER (WHERE altitude IS NOT NULL) AS altitude,
-           max(data_hora) FILTER (WHERE altitude IS NOT NULL) AS altitude_em,
+           CAST(date_trunc('month', data_hora_observacao AT TIME ZONE 'UTC') AS DATE) AS periodo,
+           arg_max(trim(nome_estacao), data_hora_observacao) AS nome,
+           arg_max(trim(sigla_uf), data_hora_observacao) AS uf,
+           arg_max(trim(sigla_regiao), data_hora_observacao) AS regiao,
+           max(data_hora_observacao) AS ultima,
+           arg_max(latitude, data_hora_observacao) FILTER (WHERE latitude IS NOT NULL) AS latitude,
+           max(data_hora_observacao) FILTER (WHERE latitude IS NOT NULL) AS latitude_em,
+           arg_max(longitude, data_hora_observacao) FILTER (WHERE longitude IS NOT NULL) AS longitude,
+           max(data_hora_observacao) FILTER (WHERE longitude IS NOT NULL) AS longitude_em,
+           arg_max(altitude, data_hora_observacao) FILTER (WHERE altitude IS NOT NULL) AS altitude,
+           max(data_hora_observacao) FILTER (WHERE altitude IS NOT NULL) AS altitude_em,
            CAST(count(*) AS BIGINT) AS horas,
-           sum(precipitacao) AS precipitacao,
+           sum(precipitacao_total) AS precipitacao,
            avg(temperatura_ar) AS temperatura_media,
            max(temperatura_maxima) AS temperatura_maxima,
            min(temperatura_minima) AS temperatura_minima,
            avg(umidade_relativa) AS umidade_media,
            avg(vento_velocidade) AS vento_media
     FROM read_parquet($bdmep, union_by_name = true)
-    WHERE codigo_wmo IS NOT NULL AND trim(codigo_wmo) <> '' AND data_hora IS NOT NULL
+    WHERE codigo_wmo IS NOT NULL AND trim(codigo_wmo) <> '' AND data_hora_observacao IS NOT NULL
     GROUP BY 1, 2
 )
 SELECT entidade,
