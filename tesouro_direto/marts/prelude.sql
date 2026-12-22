@@ -73,34 +73,39 @@ CREATE OR REPLACE MACRO td_bond_type(raw, maturity) AS
         ELSE td_bond_canon(raw)
     END;
 
--- Linhas dos arquivos de investidores, tipadas. Os arquivos são anuais: o ano do
--- nome do arquivo ordena as versões de cada investidor.
+-- Linhas dos arquivos de investidores (contrato tipado do lake). Os arquivos são anuais:
+-- o ano do nome do arquivo ordena as versões de cada investidor.
 CREATE OR REPLACE VIEW td_investidores AS
 SELECT
-    td_int(codigo_do_investidor)                    AS investor_id,
-    td_date(data_de_adesao)                         AS join_date,
+    td_int(codigo_investidor)                       AS investor_id,
+    data_adesao                                     AS join_date,
     NULLIF(TRIM(estado_civil), '')                  AS marital_status,
-    NULLIF(TRIM(genero), '')                        AS gender,
+    NULLIF(TRIM(sexo), '')                          AS gender,
     NULLIF(TRIM(profissao), '')                     AS profession,
-    CASE WHEN regexp_matches(TRIM(idade_do_investidor), '^[0-9]+$')
-         THEN TRY_CAST(TRIM(idade_do_investidor) AS SMALLINT) END AS age,
-    NULLIF(TRIM(uf_do_investidor), '')              AS state,
-    NULLIF(TRIM(situacao_da_conta), '')             AS account_status,
-    NULLIF(TRIM(operou_12_meses), '')               AS traded_last_12_months,
+    CAST(idade_investidor AS SMALLINT)              AS age,
+    NULLIF(TRIM(sigla_uf), '')                      AS state,
+    CASE
+        WHEN conta_ativa IS TRUE THEN 'A'
+        WHEN conta_ativa IS FALSE THEN 'D'
+    END                                             AS account_status,
+    CASE
+        WHEN operou_ultimos_12_meses IS TRUE THEN 'S'
+        WHEN operou_ultimos_12_meses IS FALSE THEN 'N'
+    END                                             AS traded_last_12_months,
     TRY_CAST(regexp_extract(_arquivo, '([0-9]{4})\.parquet$', 1) AS INTEGER) AS file_year
 FROM tesouro_direto.investidores
-WHERE td_int(codigo_do_investidor) IS NOT NULL;
+WHERE td_int(codigo_investidor) IS NOT NULL;
 
 -- Operações válidas (mesmos descartes do importador).
 CREATE OR REPLACE VIEW td_operacoes AS
 WITH base AS (
     SELECT
-        td_int(codigo_do_investidor)                AS investor_id,
-        td_date(data_da_operacao)                   AS operation_date,
-        td_date(vencimento_do_titulo)               AS maturity_date,
+        td_int(codigo_investidor)                   AS investor_id,
+        data_operacao                               AS operation_date,
+        data_vencimento_titulo                      AS maturity_date,
         tipo_titulo                                 AS raw_bond_type,
-        td_decimal(valor_da_operacao)               AS operation_value,
-        COALESCE(tipo_da_operacao, '')              AS operation_type
+        valor_operacao                              AS operation_value,
+        COALESCE(tipo_operacao, '')                 AS operation_type
     FROM tesouro_direto.operacoes
 )
 SELECT
