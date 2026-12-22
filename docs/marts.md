@@ -31,14 +31,14 @@ saída e o contrato não mudam. O prelude mantém `td_int` (o código do investi
 |---|---|---|
 | `marts.macro_series` | `data` | `tesouro_direto.taxas` |
 | `marts.comex_fluxos` | `ano, mes, uf, tipo_operacao` | `comex.trade_exp_ncm`, `comex.trade_imp_ncm` |
-| `marts.trabalho_saldo` | `competencia, uf, grande_setor` | `pdet.caged_2020_mov` |
+| `marts.trabalho_saldo` | `competencia, uf, grande_setor` | `pdet.novo_caged_mov` |
 | `marts.empresas_ativas` | `uf, porte` | `rfb_cnpj.estabelecimentos`, `rfb_cnpj.empresas` |
 | `marts.aviacao_pontualidade` | `aerodromo, ano, mes` | `anac.vra` |
 
 Colunas de cada uma: ver o contrato. Observações:
 
-* `marts.trabalho_saldo.uf` é o código IBGE da UF (`id_uf` do CAGED), não a sigla, e
-  `grande_setor` é a letra da seção CNAE (`cnae_2_secao`).
+* `marts.trabalho_saldo.uf` é o código IBGE da UF (`codigo_uf` do Novo CAGED), não a sigla, e
+  `grande_setor` é a letra da seção CNAE (`codigo_cnae_2_secao`).
 * Toda consulta termina em `ORDER BY` por uma chave completa: a saída é a mesma
   qualquer que seja a ordem das linhas lidas.
 

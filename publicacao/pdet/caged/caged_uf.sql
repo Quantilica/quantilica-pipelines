@@ -10,13 +10,13 @@ WITH ufs(codigo, sigla) AS (
            ('52', 'GO'), ('53', 'DF')
 )
 SELECT u.sigla AS entidade,
-       make_date(CAST(substr(b.c, 1, 4) AS INTEGER), CAST(substr(b.c, 5, 2) AS INTEGER), 1) AS periodo,
+       b.c AS periodo,
        CAST(sum(b.adm) - sum(b.des) AS BIGINT) AS m_saldo,
        CAST(sum(b.adm) AS BIGINT) AS m_admissoes,
        CAST(sum(b.des) AS BIGINT) AS m_desligamentos
 FROM base b
 JOIN ufs u ON u.codigo = b.uf
-WHERE regexp_matches(b.c, '^\d{4}(0[1-9]|1[0-2])$')
+WHERE b.c IS NOT NULL
 GROUP BY 1, 2
 HAVING sum(b.adm) <> 0 OR sum(b.des) <> 0
 ORDER BY 2, 1

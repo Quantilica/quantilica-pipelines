@@ -8,14 +8,14 @@ WITH ufs(codigo, sigla) AS (
            ('41', 'PR'), ('42', 'SC'), ('43', 'RS'), ('50', 'MS'), ('51', 'MT'),
            ('52', 'GO'), ('53', 'DF')
 )
-SELECT CASE WHEN regexp_matches(b.c, '^\d{4}(0[1-9]|1[0-2])$')
-            THEN substr(b.c, 1, 4) || '-' || substr(b.c, 5, 2)
+SELECT CASE WHEN b.c IS NOT NULL
+            THEN strftime(b.c, '%Y-%m')
             ELSE 'invalida' END AS periodo,
        CAST(sum(b.adm) AS BIGINT) AS m_admissoes,
        CAST(sum(b.des) AS BIGINT) AS m_desligamentos
 FROM base b
 LEFT JOIN ufs u ON u.codigo = b.uf
 WHERE u.sigla IS NULL
-   OR NOT coalesce(regexp_matches(b.c, '^\d{4}(0[1-9]|1[0-2])$'), false)
+   OR b.c IS NULL
 GROUP BY 1
 ORDER BY 1

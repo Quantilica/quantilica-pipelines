@@ -24,48 +24,51 @@ def parquet(destino: Path, colunas: list[str], linhas: list[tuple]) -> None:
     con.close()
 
 
-_CAGED_COLS = ["competenciamov", "uf", "municipio", "saldomovimentacao"]
+_CAGED_DDL = (
+    "competencia_movimentacao DATE, codigo_uf VARCHAR, "
+    "codigo_municipio_ibge_6 VARCHAR, saldo_movimentacao INTEGER"
+)
 
 
-def _mov(comp: str, uf: str, mun: str, saldo: str, n: int) -> list[tuple]:
+def _mov(comp: str | None, uf: str, mun: str, saldo: int, n: int) -> list[tuple]:
     return [(comp, uf, mun, saldo)] * n
 
 
 def montar_caged(lake: Path) -> None:
     """2026-05/06 em SP e RJ, com fora do prazo, exclusão e registros sem localização."""
     base = lake / "pdet"
-    parquet(
-        base / "caged-2020-mov/ano=2026/mes=05/m.parquet",
-        _CAGED_COLS,
-        _mov("202605", "35", "355030", "1", 5)
-        + _mov("202605", "35", "355030", "-1", 2)
-        + _mov("202605", "35", "350950", "1", 1)
-        + _mov("202605", "33", "330455", "1", 2)
-        + _mov("202605", "33", "330455", "-1", 3)
-        + _mov("202605", "99", "999999", "1", 4),  # UF e município ignorados
+    parquet_tipado(
+        base / "novo-caged-mov/ano=2026/mes=05/m.parquet",
+        _CAGED_DDL,
+        _mov("2026-05-01", "35", "355030", 1, 5)
+        + _mov("2026-05-01", "35", "355030", -1, 2)
+        + _mov("2026-05-01", "35", "350950", 1, 1)
+        + _mov("2026-05-01", "33", "330455", 1, 2)
+        + _mov("2026-05-01", "33", "330455", -1, 3)
+        + _mov("2026-05-01", "99", "999999", 1, 4),  # UF e município ignorados
     )
-    parquet(
-        base / "caged-2020-mov/ano=2026/mes=06/m.parquet",
-        _CAGED_COLS,
-        _mov("202606", "35", "355030", "1", 3)
-        + _mov("202606", "35", "355030", "-1", 1)
-        + _mov("202606", "33", "330455", "1", 1)
-        + _mov("202606", "33", "330455", "-1", 1)
-        + _mov("2026", "35", "355030", "1", 2)  # competência inválida
-        + _mov("202606", "35", "35", "1", 1),  # município fora do padrão (UF válida)
+    parquet_tipado(
+        base / "novo-caged-mov/ano=2026/mes=06/m.parquet",
+        _CAGED_DDL,
+        _mov("2026-06-01", "35", "355030", 1, 3)
+        + _mov("2026-06-01", "35", "355030", -1, 1)
+        + _mov("2026-06-01", "33", "330455", 1, 1)
+        + _mov("2026-06-01", "33", "330455", -1, 1)
+        + _mov(None, "35", "355030", 1, 2)  # competência inválida (nula)
+        + _mov("2026-06-01", "35", "35", 1, 1),  # município fora do padrão (UF válida)
     )
     # fora do prazo, declarado em 06, do evento de 05: SP/São Paulo +2 adm +1 des
-    parquet(
-        base / "caged-2020-for/ano=2026/mes=06/f.parquet",
-        _CAGED_COLS,
-        _mov("202605", "35", "355030", "1", 2)
-        + _mov("202605", "35", "355030", "-1", 1),
+    parquet_tipado(
+        base / "novo-caged-for/ano=2026/mes=06/f.parquet",
+        _CAGED_DDL,
+        _mov("2026-05-01", "35", "355030", 1, 2)
+        + _mov("2026-05-01", "35", "355030", -1, 1),
     )
     # exclusão de 1 admissão de 05 em SP/São Paulo
-    parquet(
-        base / "caged-2020-exc/ano=2026/mes=06/e.parquet",
-        _CAGED_COLS,
-        _mov("202605", "35", "355030", "1", 1),
+    parquet_tipado(
+        base / "novo-caged-exc/ano=2026/mes=06/e.parquet",
+        _CAGED_DDL,
+        _mov("2026-05-01", "35", "355030", 1, 1),
     )
 
 

@@ -77,7 +77,7 @@ literal_aliases = [
 [sources.pdet]
 # DatasetSpec.alias = dataset_id com "-" trocado por "_".
 aliases = [
-    "caged", "caged_2020_exc", "caged_2020_for", "caged_2020_mov", "caged_ajustes",
+    "caged", "caged_ajustes", "novo_caged_exc", "novo_caged_for", "novo_caged_mov",
     "rais_estabelecimentos", "rais_vinculos",
 ]
 

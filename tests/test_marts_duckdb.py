@@ -19,6 +19,7 @@ from __future__ import annotations
 import random
 import tomllib
 from datetime import date
+from decimal import Decimal
 from pathlib import Path
 
 import duckdb
@@ -51,17 +52,25 @@ SOURCES: dict[str, list[str]] = {
         "valor_fob_usd",
         "peso_liquido_kg",
     ],
-    "pdet.caged_2020_mov": [
+    "pdet.novo_caged_mov": [
         "ano",
         "mes",
-        "id_uf",
-        "cnae_2_secao",
-        "tipo_movimentacao",
-        "saldo_movimento",
-        "salario_mensal",
+        "codigo_uf",
+        "codigo_cnae_2_secao",
+        "codigo_tipo_movimentacao",
+        "saldo_movimentacao",
+        "valor_salario",
     ],
-    "rfb_cnpj.estabelecimentos": ["cnpj_basico", "situacao_cadastral", "uf"],
-    "rfb_cnpj.empresas": ["cnpj_basico", "porte_empresa", "capital_social"],
+    "rfb_cnpj.estabelecimentos": [
+        "cnpj_basico",
+        "codigo_situacao_cadastral",
+        "sigla_uf",
+    ],
+    "rfb_cnpj.empresas": [
+        "cnpj_basico",
+        "codigo_porte_empresa",
+        "valor_capital_social",
+    ],
     "anac.vra": ["codigo_icao_origem", "ano", "mes", "situacao_voo"],
     # marts ainda desativados (dependência upstream no manifest.toml)
     "b3.cotahist": [
@@ -121,6 +130,13 @@ TYPES: dict[str, dict[str, str]] = {
     "tesouro_direto.taxas": {
         "data_base": "DATE",
         "percentual_taxa_compra_manha": "DOUBLE",
+    },
+    "rfb_cnpj.empresas": {
+        "valor_capital_social": "DECIMAL(20, 2)",
+    },
+    "pdet.novo_caged_mov": {
+        "saldo_movimentacao": "INTEGER",
+        "valor_salario": "DECIMAL(24, 10)",
     },
 }
 
@@ -206,63 +222,91 @@ ROWS: dict[str, list[dict]] = {
             "peso_liquido_kg": "4",
         },
     ],
-    "pdet.caged_2020_mov": [
+    "pdet.novo_caged_mov": [
         {
             "ano": "2024",
             "mes": "01",
-            "id_uf": "35",
-            "cnae_2_secao": "C",
-            "tipo_movimentacao": "10",
-            "saldo_movimento": "1",
-            "salario_mensal": "1.500,00",
+            "codigo_uf": "35",
+            "codigo_cnae_2_secao": "C",
+            "codigo_tipo_movimentacao": "10",
+            "saldo_movimentacao": 1,
+            "valor_salario": Decimal("1500.00"),
         },
         {
             "ano": "2024",
             "mes": "01",
-            "id_uf": "35",
-            "cnae_2_secao": "C",
-            "tipo_movimentacao": "31",
-            "saldo_movimento": "-1",
-            "salario_mensal": "2000",
+            "codigo_uf": "35",
+            "codigo_cnae_2_secao": "C",
+            "codigo_tipo_movimentacao": "31",
+            "saldo_movimentacao": -1,
+            "valor_salario": Decimal("2000.00"),
         },
         {
             "ano": "2024",
             "mes": "01",
-            "id_uf": "35",
-            "cnae_2_secao": "G",
-            "tipo_movimentacao": "10",
-            "saldo_movimento": "1",
-            "salario_mensal": "1800",
+            "codigo_uf": "35",
+            "codigo_cnae_2_secao": "G",
+            "codigo_tipo_movimentacao": "10",
+            "saldo_movimentacao": 1,
+            "valor_salario": Decimal("1800.00"),
         },
         {
             "ano": "2024",
             "mes": "01",
-            "id_uf": "33",
-            "cnae_2_secao": "C",
-            "tipo_movimentacao": "20",
-            "saldo_movimento": "1",
-            "salario_mensal": "1700",
+            "codigo_uf": "33",
+            "codigo_cnae_2_secao": "C",
+            "codigo_tipo_movimentacao": "20",
+            "saldo_movimentacao": 1,
+            "valor_salario": Decimal("1700.00"),
         },
         {
             "ano": "2024",
             "mes": "02",
-            "id_uf": "35",
-            "cnae_2_secao": "C",
-            "tipo_movimentacao": "40",
-            "saldo_movimento": "-1",
-            "salario_mensal": "2100",
+            "codigo_uf": "35",
+            "codigo_cnae_2_secao": "C",
+            "codigo_tipo_movimentacao": "40",
+            "saldo_movimentacao": -1,
+            "valor_salario": Decimal("2100.00"),
         },
     ],
     "rfb_cnpj.estabelecimentos": [
-        {"cnpj_basico": "00000001", "situacao_cadastral": "02", "uf": "SP"},
-        {"cnpj_basico": "00000002", "situacao_cadastral": "08", "uf": "SP"},
-        {"cnpj_basico": "00000003", "situacao_cadastral": "02", "uf": "RJ"},
-        {"cnpj_basico": "00000003", "situacao_cadastral": "02", "uf": "RJ"},
+        {
+            "cnpj_basico": "00000001",
+            "codigo_situacao_cadastral": "02",
+            "sigla_uf": "SP",
+        },
+        {
+            "cnpj_basico": "00000002",
+            "codigo_situacao_cadastral": "08",
+            "sigla_uf": "SP",
+        },
+        {
+            "cnpj_basico": "00000003",
+            "codigo_situacao_cadastral": "02",
+            "sigla_uf": "RJ",
+        },
+        {
+            "cnpj_basico": "00000003",
+            "codigo_situacao_cadastral": "02",
+            "sigla_uf": "RJ",
+        },
     ],
     "rfb_cnpj.empresas": [
-        {"cnpj_basico": "00000001", "porte_empresa": "01", "capital_social": "1000.00"},
-        {"cnpj_basico": "00000002", "porte_empresa": "01", "capital_social": "2000.50"},
-        {"cnpj_basico": "00000003", "porte_empresa": "03", "capital_social": "500.00"},
+        {
+            "cnpj_basico": "00000001",
+            "codigo_porte_empresa": "01",
+            "valor_capital_social": Decimal("1000.00"),
+        },
+        {
+            "cnpj_basico": "00000002",
+            "codigo_porte_empresa": "01",
+            "valor_capital_social": Decimal("2000.50"),
+        },
+        {
+            "cnpj_basico": "00000003",
+            "codigo_porte_empresa": "03",
+            "valor_capital_social": Decimal("500.00"),
+        },
     ],
     "anac.vra": [
         {
