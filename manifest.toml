@@ -191,11 +191,15 @@ path = "tesouro_direto/marts"
 engine = "duckdb"
 description = "Agregados dos microdados do Tesouro Direto (investidores e operações), calculados sobre o lake de Parquet tipado (exige schema_version 2)"
 
-[pipelines.marts]
-theme = "marts"
-path = "marts"
-engine = "duckdb"
-description = "Marts analíticos do portal (Macro, Comex, Emprego, Empresas e Aviação) calculados com DuckDB sobre o lake"
+# [pipelines.marts]   # Macro, Comex, Emprego, Empresas e Aviação -> marts.*
+# Dependência upstream: nenhuma no lake; o destino é que deixou de existir. Os marts analíticos
+# foram removidos do portal (schema `marts` apagado do banco em 21/11/2026), então o pipeline sai
+# do manifest e o `transform.toml` vira `transform.toml.disabled`; as SQL e o contrato ficam
+# guardados. Para reativar: renomear de volta, descomentar o bloco e recriar o schema no destino.
+# theme = "marts"
+# path = "marts"
+# engine = "duckdb"
+# description = "Marts analíticos do portal (Macro, Comex, Emprego, Empresas e Aviação) calculados com DuckDB sobre o lake"
 
 # Contrato de colunas dos marts: docs/marts.md e docs/marts_contract.toml.
 # Marts cross M1..M5.

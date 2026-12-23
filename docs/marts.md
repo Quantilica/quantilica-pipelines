@@ -1,8 +1,14 @@
 # Marts analíticos
 
-Os marts são consultas DuckDB sobre o lake Parquet, materializadas no PostgreSQL do
-portal, schema `marts`, por `quantilica sql run marts --target-schema marts` (troca
-atômica por tabela: `<nome>__new` é carregada, indexada e renomeada numa transação).
+> **Desativados.** Os marts analíticos foram removidos do portal em 21/11/2026 (o schema `marts`
+> deixou de existir no banco) e o pipeline `marts` saiu do `manifest.toml`. As SQL e o contrato
+> abaixo ficam guardados como definição: `marts/transform.toml.disabled` é o `transform.toml`
+> original. Rodar `quantilica sql run marts --target-schema marts` não é mais possível; o que
+> segue vivo são os agregados do Tesouro Direto (`tesouro_direto/marts`).
+
+Os marts são consultas DuckDB sobre o lake Parquet, que eram materializadas no PostgreSQL do
+portal, schema `marts` (troca atômica por tabela: `<nome>__new` é carregada, indexada e
+renomeada numa transação).
 
 O contrato de colunas e tipos está em [`marts_contract.toml`](marts_contract.toml).
 `tests/test_marts_duckdb.py` executa cada SQL em DuckDB em memória, com dados
@@ -12,7 +18,7 @@ PostgreSQL viram `bigint`, `integer`, `double precision`, `text`, `date`,
 
 ## Lake do Tesouro Direto: exige `schema_version` 2
 
-`marts.macro_series` e o pipeline `tesouro_direto/marts` leem o lake **tipado** do
+`marts.macro_series` (desativado) e o pipeline `tesouro_direto/marts` leem o lake **tipado** do
 `tesouro-direto-fetcher` (`quantilica.schema_version` 2): datas `date`, valores
 `decimal(18,2)`, taxas `float64`, idade `int32`, flags `bool` e códigos `string`, com os
 nomes novos (`codigo_investidor`, `data_adesao`, `sexo`, `sigla_uf`, `conta_ativa`,
@@ -25,7 +31,7 @@ saída e o contrato não mudam. O prelude mantém `td_int` (o código do investi
 `estoque` (cujo `mes_estoque` segue texto `MM/AAAA` até a coluna `competencia` existir),
 `vendas`, `cupons`, `recompras` nem `vencimentos`.
 
-## Marts ativos (no `manifest.toml`)
+## Marts do pipeline `marts` (desativados, fora do `manifest.toml`)
 
 | Tabela | Chave | Origem no lake |
 |---|---|---|
@@ -42,7 +48,7 @@ Colunas de cada uma: ver o contrato. Observações:
 * Toda consulta termina em `ORDER BY` por uma chave completa: a saída é a mesma
   qualquer que seja a ordem das linhas lidas.
 
-## Marts desativados
+## Marts desativados por dependência upstream
 
 O SQL e o `transform.toml.disabled` ficam no repositório; o pipeline sai do
 `manifest.toml` (a regra do catálogo é nenhum mart ativo lendo view inexistente).

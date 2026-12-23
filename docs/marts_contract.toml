@@ -1,14 +1,15 @@
 # Contrato de colunas dos marts (tabelas `marts.*` no PostgreSQL do portal).
 # Fonte única para tests/test_marts_duckdb.py e para docs/marts.md.
-# `status = "active"`: está no manifest.toml e roda em `quantilica sql run marts`.
-# `status = "disabled"`: SQL mantido, fora do manifest até a dependência upstream.
+# `status = "active"`: está no manifest.toml e roda em `quantilica sql run`.
+# `status = "disabled"`: SQL mantido, fora do manifest (dependência upstream ausente ou, no caso
+# dos cinco marts do pipeline `marts`, destino removido do portal em 21/11/2026).
 # Tipos são os do DuckDB na saída da consulta; o mapeamento para PostgreSQL é o de
 # quantilica_sql.lake.duck.pg_type (BIGINT->bigint, INTEGER->integer, DOUBLE->double
 # precision, VARCHAR->text, DATE->date, DECIMAL(p,s)->numeric(p,s), BOOLEAN->boolean).
 
 [[mart]]
 table  = "marts.macro_series"
-status = "active"
+status = "disabled"
 path   = "marts"
 sql    = "macro_series.sql"
 key    = ["data"]
@@ -21,7 +22,7 @@ columns = [
 
 [[mart]]
 table  = "marts.comex_fluxos"
-status = "active"
+status = "disabled"
 path   = "marts"
 sql    = "comex_fluxos.sql"
 key    = ["ano", "mes", "uf", "tipo_operacao"]
@@ -37,7 +38,7 @@ columns = [
 
 [[mart]]
 table  = "marts.trabalho_saldo"
-status = "active"
+status = "disabled"
 path   = "marts"
 sql    = "trabalho_saldo.sql"
 key    = ["competencia", "uf", "grande_setor"]
@@ -53,7 +54,7 @@ columns = [
 
 [[mart]]
 table  = "marts.empresas_ativas"
-status = "active"
+status = "disabled"
 path   = "marts"
 sql    = "empresas_ativas.sql"
 key    = ["uf", "porte"]
@@ -67,7 +68,7 @@ columns = [
 
 [[mart]]
 table  = "marts.aviacao_pontualidade"
-status = "active"
+status = "disabled"
 path   = "marts"
 sql    = "aviacao_pontualidade.sql"
 key    = ["aerodromo", "ano", "mes"]

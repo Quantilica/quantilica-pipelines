@@ -7,6 +7,9 @@ e este projeto adere ao [Versionamento Semântico](https://semver.org/lang/pt-BR
 
 ## [Unreleased]
 
+### Removido
+- Pipeline `marts` (Macro, Comex, Emprego, Empresas e Aviação) fora do `manifest.toml`: os marts analíticos deixaram de existir no portal em 21/11/2026 e o schema `marts` foi apagado. O `marts/transform.toml` vira `transform.toml.disabled`, os cinco contratos de `docs/marts_contract.toml` passam a `status = "disabled"` e `docs/marts.md` diz isso; as SQL e o contrato ficam guardados. Os marts do Tesouro Direto (`tesouro_direto/marts`) não mudam.
+
 ### Segurança
 - CI: o `validate.yml` instala `quantilica-sql` por um ambiente declarado em `.github/ci-env/pyproject.toml`, em que o índice Quantilica é `explicit` e fixado só nesse pacote (`[tool.uv.sources]`). O uv deixa de juntar o PyPI aos candidatos do nome interno (confusão de dependências, com `--find-links`); as dependências de terceiros continuam vindo do PyPI.
 
