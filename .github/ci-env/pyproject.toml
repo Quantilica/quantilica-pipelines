@@ -1,0 +1,30 @@
+# Ambiente do CI (validate.yml): `uv run --project .github/ci-env ...`.
+#
+# quantilica-sql não está no PyPI, só no índice Quantilica (GitHub Pages), que
+# responde 503 intermitente (2026-11-15) a pacote que não hospeda. Por isso o
+# índice é `explicit` e fixado só nos pacotes internos: o uv o consulta apenas
+# para eles, e tudo o mais (inclusive as dependências de terceiros do
+# quantilica-sql) vem do PyPI. O nome interno nunca é procurado no PyPI, então
+# um homônimo registrado lá não é escolhido (confusão de dependências).
+# Dependência interna nova do CI entra aqui, com a sua linha em
+# [tool.uv.sources]; sem ela a resolução falha em vez de cair no PyPI.
+[project]
+name = "quantilica-pipelines-ci"
+version = "0"
+requires-python = ">=3.12"
+dependencies = [
+    # 0.4.1: o adaptador do BCB SGS cria e preenche series_metadata.
+    "quantilica-sql>=0.4.1",
+    # As consultas das declarações rodam em DuckDB; o criador das tabelas usa SQLAlchemy.
+    "duckdb",
+    "sqlalchemy",
+    "pytest",
+]
+
+[tool.uv.sources]
+quantilica-sql = { index = "quantilica" }
+
+[[tool.uv.index]]
+name = "quantilica"
+url = "https://index.quantilica.com/simple/"
+explicit = true

@@ -24,15 +24,14 @@ jobs:
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       # quantilica-sql não está no PyPI, só no índice Quantilica (GitHub Pages),
-      # que responde 503 intermitente (2026-11-15) a pacote que não hospeda. Com
-      # --index + unsafe-best-match o uv consultava o índice para cada dependência
-      # de terceiros. --find-links lê só a página do próprio quantilica-sql (que
-      # existe, logo não dá 503) e o resto vem do PyPI.
+      # que responde 503 intermitente (2026-11-15) a pacote que não hospeda. O
+      # ambiente vem de .github/ci-env/pyproject.toml, onde o índice é `explicit`
+      # e fixado só em quantilica-sql: o uv o consulta apenas para esse nome (sem
+      # 503 nas dependências de terceiros) e nunca o procura no PyPI, então um
+      # homônimo registrado lá não é instalado. O resto vem do PyPI.
       - name: Validar manifest, fetch.toml e transform.toml
         run: |
-          uv run --python 3.12 \
-            --with quantilica-sql \
-            --find-links https://index.quantilica.com/simple/quantilica-sql/ \
+          uv run --python 3.12 --project .github/ci-env \
             quantilica-sql validate . --strict
 
   testes:
@@ -84,9 +83,9 @@ jobs:
       # BCB SGS pelo quantilica-sql e rodam as SQL do catálogo contra ele. Exigem a versão
       # em que o adaptador do BCB SGS cria e preenche series_metadata (0.4.1; o esquema
       # dimensional do SIDRA é da 0.4.0). CI=true (definido pelo Actions) faz a falta do
-      # banco, do pacote ou do registro reprovar em vez de pular o teste. --find-links
-      # como no passo de validação (ver o comentário lá). duckdb e sqlalchemy: as
-      # consultas das declarações rodam em DuckDB e o criador das tabelas usa SQLAlchemy.
+      # banco, do pacote ou do registro reprovar em vez de pular o teste. O ambiente
+      # (quantilica-sql, duckdb, sqlalchemy, pytest) é o do passo de validação (ver o
+      # comentário lá).
       - name: Testes do catálogo
         env:
           QUANTILICA_TEST_DATABASE_URL: postgresql://postgres:testpassword@localhost:5432/dados
@@ -96,12 +95,7 @@ jobs:
           HYGIENE_TERMS: ${{ secrets.HYGIENE_TERMS }}
         run: |
           set -o pipefail
-          uv run --python 3.12 \
-            --with "quantilica-sql>=0.4.1" \
-            --find-links https://index.quantilica.com/simple/quantilica-sql/ \
-            --with duckdb \
-            --with sqlalchemy \
-            --with pytest \
+          uv run --python 3.12 --project .github/ci-env \
             pytest -q -rs -p no:cacheprovider tests 2>&1 | tee "$RUNNER_TEMP/pytest.log"
 
       # Teste de publicação que pula é teste que não rodou: reprova (a CI tem tudo).
